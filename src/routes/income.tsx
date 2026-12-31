@@ -1,0 +1,86 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { Plus } from "lucide-react";
+import { useState } from "react";
+import { EntryDialog, type EntryTarget } from "@/components/finance/entry-dialog";
+import { MonthSwitcher, PageHeader, Panel, WhenReady, dayLabel, monthLabel, resolveMonth, useMoney } from "@/components/finance/parts";
+import { Button } from "@/components/ui/button";
+import { inMonth, isoOfDate, sumAmounts } from "@/lib/finance/calc";
+import { monthSearch, pageHead } from "@/lib/finance/search";
+import { useLedger } from "@/lib/finance/store";
+
+export const Route = createFileRoute("/income")({
+  validateSearch: monthSearch,
+  head: () => pageHead("Income — Ledger", "Record your salary each month to see how much you save."),
+  component: IncomePage,
+});
+
+function IncomePage() {
+  const { m } = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const month = resolveMonth(m);
+  return (
+    <>
+      <PageHeader title="Income">
+        <MonthSwitcher month={month} onChange={(next) => navigate({ to: ".", search: (prev) => ({ ...prev, m: next }) })} />
+      </PageHeader>
+      <WhenReady>
+        <IncomeBody month={month} />
+      </WhenReady>
+    </>
+  );
+}
+
+function IncomeBody({ month }: { month: string }) {
+  const ledger = useLedger();
+  const money = useMoney();
+  const [target, setTarget] = useState<EntryTarget | null>(null);
+
+  const items = ledger.income.filter((i) => inMonth(i.date, month)).sort((a, b) => b.date.localeCompare(a.date));
+  const today = isoOfDate(new Date());
+  const defaultDate = inMonth(today, month) ? today : `${month}-01`;
+
+  return (
+    <div className="space-y-4">
+      <Panel className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
+        <div className="min-w-0">
+          <p className="text-xs font-medium tracking-[0.14em] text-muted-foreground uppercase">
+            Salary in {monthLabel(month)}
+          </p>
+          <p className="mt-1 truncate font-mono text-2xl font-medium text-primary tabular-nums" data-testid="income-total">
+            {money(sumAmounts(items))}
+          </p>
+        </div>
+        <Button onClick={() => setTarget({ kind: "income" })}>
+          <Plus /> Add salary
+        </Button>
+      </Panel>
+
+      <Panel title="Salary entries">
+        {items.length === 0 ? (
+          <p className="text-sm text-muted-foreground">No salary recorded for {monthLabel(month)} yet.</p>
+        ) : (
+          <ul className="divide-y divide-dashed divide-border">
+            {items.map((i) => (
+              <li key={i.id}>
+                <button
+                  type="button"
+                  onClick={() => setTarget({ kind: "income", entry: i })}
+                  aria-label={`Edit salary of ${money(i.amount)}`}
+                  className="grid w-full cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-sm py-2.5 text-left text-sm hover:bg-accent/50 focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-hidden"
+                >
+                  <span className="min-w-0">
+                    <span className="block truncate">Salary · {dayLabel(i.date)}</span>
+                    {i.note ? <span className="block truncate text-xs text-muted-foreground">{i.note}</span> : null}
+                  </span>
+                  <span className="font-mono text-primary tabular-nums">{money(i.amount)}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Panel>
+
+      {target ? <EntryDialog target={target} defaultDate={defaultDate} onClose={() => setTarget(null)} /> : null}
+    </div>
+  );
+}

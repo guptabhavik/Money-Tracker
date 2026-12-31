@@ -1,0 +1,149 @@
+import { useState, type FormEvent } from "react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { MAX_AMOUNT, MAX_NOTE } from "@/lib/finance/backup";
+import { isISODate } from "@/lib/finance/calc";
+import { useLedger } from "@/lib/finance/store";
+import type { Expense, Income } from "@/lib/finance/types";
+
+export type EntryTarget =
+  | { kind: "expense"; entry?: Expense }
+  | { kind: "income"; entry?: Income };
+
+interface Props {
+  target: EntryTarget;
+  defaultDate: string;
+  onClose: () => void;
+}
+
+export function EntryDialog({ target, defaultDate, onClose }: Props) {
+  const ledger = useLedger();
+  const { entry, kind } = target;
+  const isExpense = kind === "expense";
+  const [amount, setAmount] = useState(entry ? String(entry.amount) : "");
+  const [date, setDate] = useState(entry?.date ?? defaultDate);
+  const [note, setNote] = useState(entry?.note ?? "");
+  const initialCategory = target.kind === "expense" ? target.entry?.categoryId : undefined;
+  const [categoryId, setCategoryId] = useState(
+    initialCategory && ledger.categories.some((c) => c.id === initialCategory) ? initialCategory : "",
+  );
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  const noun = isExpense ? "expense" : "salary";
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    const value = Math.round(Number(amount) * 100) / 100;
+    if (!(value > 0) || value > MAX_AMOUNT) return setError("Enter an amount above 0.");
+    if (!isISODate(date)) return setError("Pick a valid date.");
+    if (isExpense && !categoryId) return setError("Choose a category.");
+    setError("");
+    setSaving(true);
+    const id = entry?.id ?? crypto.randomUUID();
+    const base = { id, amount: value, date, note: note.trim().slice(0, MAX_NOTE) };
+    const ok = isExpense ? await ledger.saveExpense({ ...base, categoryId }) : await ledger.saveIncome(base);
+    setSaving(false);
+    if (ok) {
+      toast.success(entry ? "Changes saved" : isExpense ? "Expense added" : "Salary added");
+      onClose();
+    }
+  }
+
+  async function remove() {
+    if (!entry) return;
+    const ok =
+      target.kind === "expense" ? await ledger.deleteExpense(entry.id) : await ledger.deleteIncome(entry.id);
+    if (!ok) return;
+    onClose();
+    toast(isExpense ? "Expense deleted" : "Salary entry deleted", {
+      action: {
+        label: "Undo",
+        onClick: () => {
+          if (target.kind === "expense" && target.entry) void ledger.saveExpense(target.entry);
+          if (target.kind === "income" && target.entry) void ledger.saveIncome(target.entry);
+        },
+      },
+    });
+  }
+
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle className="font-display text-2xl">{entry ? `Edit ${noun}` : `Add ${noun}`}</DialogTitle>
+          <DialogDescription>
+            {isExpense ? "Record something you spent." : "Record a salary payment you received."}
+          </DialogDescription>
+        </DialogHeader>
+        <form onSubmit={submit} className="space-y-4" noValidate>
+          <div className="space-y-1.5">
+            <Label htmlFor="entry-amount">Amount</Label>
+            <Input
+              id="entry-amount"
+              type="number"
+              inputMode="decimal"
+              min="0"
+              step="0.01"
+              placeholder="0"
+              autoFocus={!entry}
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+              className="font-mono text-lg"
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="entry-date">Date</Label>
+            <Input id="entry-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+          </div>
+          {isExpense ? (
+            <div className="space-y-1.5">
+              <Label htmlFor="entry-category">Category</Label>
+              {ledger.categories.length === 0 ? (
+                <p className="text-sm text-muted-foreground">Add a category on the More screen first.</p>
+              ) : (
+                <Select value={categoryId} onValueChange={setCategoryId}>
+                  <SelectTrigger id="entry-category">
+                    <SelectValue placeholder="Choose a category" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {ledger.categories.map((c) => (
+                      <SelectItem key={c.id} value={c.id}>
+                        {c.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+            </div>
+          ) : null}
+          <div className="space-y-1.5">
+            <Label htmlFor="entry-note">Note (optional)</Label>
+            <Input id="entry-note" maxLength={MAX_NOTE} value={note} onChange={(e) => setNote(e.target.value)} />
+          </div>
+          {error ? (
+            <p role="alert" className="text-sm text-destructive">
+              {error}
+            </p>
+          ) : null}
+          <DialogFooter className="gap-2 sm:justify-between">
+            {entry ? (
+              <Button type="button" variant="ghost" className="text-destructive hover:text-destructive" onClick={remove}>
+                Delete
+              </Button>
+            ) : (
+              <span />
+            )}
+            <Button type="submit" disabled={saving}>
+              {entry ? "Save changes" : `Save ${noun}`}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}

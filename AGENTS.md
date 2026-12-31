@@ -28,3 +28,10 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project rules
+
+- All user entries live only in the browser's IndexedDB, accessed solely through `src/lib/finance/db.ts` and the `useLedger()` store. No backend, accounts, server functions or network requests may carry user entries, and no third-party analytics. Why: the owner requires no sign-in and data that stays private on their device.
+- Money rules (savings, budget status, month maths, currency formatting, CSV, backup validation) are pure functions in `src/lib/finance/` with tests in `src/test/finance.test.ts`; components do not re-implement them. Why: keeps the figures testable.
+- Pages render entries only inside `<WhenReady>`. Why: storage is browser-only, so rendering it during SSR would mismatch on hydration.
+- The selected month and list filters are URL search params (`m`, `cat`, `q`), not component state.
