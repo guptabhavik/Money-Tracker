@@ -84,10 +84,10 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "Ledger — expenses, salary and savings tracker" },
+      { title: "Bachat — expenses, salary and savings tracker" },
       { name: "description", content: "A private tracker for your spending, salary, budgets and savings. Everything stays on your device." },
       { name: "author", content: "Lovable" },
-      { property: "og:title", content: "Ledger — expenses, salary and savings tracker" },
+      { property: "og:title", content: "Bachat — expenses, salary and savings tracker" },
       { property: "og:description", content: "A private tracker for your spending, salary, budgets and savings. Everything stays on your device." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

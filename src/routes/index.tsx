@@ -16,7 +16,7 @@ export const Route = createFileRoute("/")({
   validateSearch: monthSearch,
   head: () =>
     pageHead(
-      "Ledger — expenses, salary and savings tracker",
+      "Bachat — expenses, salary and savings tracker",
       "See this month's salary, spending and savings at a glance. Private, with everything kept on your device.",
     ),
   component: Overview,

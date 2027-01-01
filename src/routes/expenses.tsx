@@ -13,7 +13,7 @@ import type { Expense } from "@/lib/finance/types";
 
 export const Route = createFileRoute("/expenses")({
   validateSearch: expenseSearch,
-  head: () => pageHead("Expenses — Ledger", "Add, edit and search your spending by day, month and category."),
+  head: () => pageHead("Expenses — Bachat", "Add, edit and search your spending by day, month and category."),
   component: ExpensesPage,
 });
 

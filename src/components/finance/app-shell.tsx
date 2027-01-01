@@ -14,7 +14,7 @@ function Wordmark() {
   return (
     <span className="flex items-center gap-2 font-display text-xl font-semibold tracking-tight">
       <span className="size-2.5 rounded-full bg-primary" aria-hidden />
-      Ledger
+      Bachat
     </span>
   );
 }

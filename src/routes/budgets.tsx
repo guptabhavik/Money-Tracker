@@ -10,7 +10,7 @@ import { useLedger } from "@/lib/finance/store";
 
 export const Route = createFileRoute("/budgets")({
   validateSearch: monthSearch,
-  head: () => pageHead("Budgets — Ledger", "Set a monthly limit for each category and see how much is left."),
+  head: () => pageHead("Budgets — Bachat", "Set a monthly limit for each category and see how much is left."),
   component: BudgetsPage,
 });
 

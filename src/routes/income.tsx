@@ -10,7 +10,7 @@ import { useLedger } from "@/lib/finance/store";
 
 export const Route = createFileRoute("/income")({
   validateSearch: monthSearch,
-  head: () => pageHead("Income — Ledger", "Record your salary each month to see how much you save."),
+  head: () => pageHead("Income — Bachat", "Record your salary each month to see how much you save."),
   component: IncomePage,
 });
 

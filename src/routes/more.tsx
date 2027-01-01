@@ -27,7 +27,7 @@ import { useLedger } from "@/lib/finance/store";
 import { CATEGORY_COLORS, type Category, type LedgerData } from "@/lib/finance/types";
 
 export const Route = createFileRoute("/more")({
-  head: () => pageHead("More — Ledger", "Choose your currency, manage categories, export a spreadsheet and back up your entries."),
+  head: () => pageHead("More — Bachat", "Choose your currency, manage categories, export a spreadsheet and back up your entries."),
   component: MorePage,
 });
 
@@ -207,7 +207,7 @@ function ExportPanel() {
       toast("There are no entries between those dates.");
       return;
     }
-    void deliverFile(new Blob([csv], { type: "text/csv;charset=utf-8" }), `ledger-${from}-to-${to}.csv`);
+    void deliverFile(new Blob([csv], { type: "text/csv;charset=utf-8" }), `bachat-${from}-to-${to}.csv`);
   }
 
   return (
@@ -255,7 +255,7 @@ function BackupPanel() {
   function backup() {
     const { currency, categories, expenses, income, budgets } = ledger;
     const text = serializeBackup({ currency, categories, expenses, income, budgets }, new Date().toISOString());
-    void deliverFile(new Blob([text], { type: "application/json" }), `ledger-backup-${isoOfDate(new Date())}.json`);
+    void deliverFile(new Blob([text], { type: "application/json" }), `bachat-backup-${isoOfDate(new Date())}.json`);
   }
 
   async function choose(file: File | undefined) {
@@ -263,7 +263,7 @@ function BackupPanel() {
     if (!file) return;
     const parsed = file.size > 25_000_000 ? ({ ok: false } as const) : parseBackup(await file.text());
     if (!parsed.ok) {
-      toast.error("That file is not a Ledger backup, so nothing was changed.");
+      toast.error("That file is not a Bachat backup, so nothing was changed.");
       return;
     }
     setPending(parsed.data);
