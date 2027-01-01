@@ -7,6 +7,7 @@ import {
   MonthSwitcher,
   PageHeader,
   Panel,
+  TagBadge,
   WhenReady,
   dayLabel,
   monthLabel,
@@ -30,12 +31,12 @@ import {
 } from "@/lib/finance/calc";
 import { expenseSearch, pageHead } from "@/lib/finance/search";
 import { useLedger } from "@/lib/finance/store";
-import type { Expense } from "@/lib/finance/types";
+import { isExpenseTag, type Expense } from "@/lib/finance/types";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/expenses")({
   validateSearch: expenseSearch,
-  head: () => pageHead("Expenses — Bachat", "Add, edit and search your spending by day, month and category."),
+  head: () => pageHead("Expenses — Ledger", "Add, edit and search your spending by day, month and category."),
   component: ExpensesPage,
 });
 
@@ -343,7 +344,10 @@ function ExpensesBody({ month }: { month: string }) {
                       <span className="flex min-w-0 items-center gap-2.5">
                         <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: c?.color ?? "var(--muted-foreground)" }} aria-hidden />
                         <span className="min-w-0">
-                          <span className="block truncate">{c?.name ?? "Uncategorised"}</span>
+                          <span className="flex min-w-0 items-center gap-2">
+                            <span className="truncate">{c?.name ?? "Uncategorised"}</span>
+                            {isExpenseTag(e.tag) ? <TagBadge tag={e.tag} /> : null}
+                          </span>
                           {e.note ? <span className="block truncate text-xs text-muted-foreground">{e.note}</span> : null}
                         </span>
                       </span>

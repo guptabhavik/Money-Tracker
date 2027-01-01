@@ -201,9 +201,143 @@ export function budgetStatus(
   limit: number,
   spent: number,
 ): { remaining: number; percentUsed: number; over: boolean } {
+  const limitCents = Math.round(limit * 100);
+  const spentCents = Math.round(spent * 100);
   return {
-    remaining: Math.round((limit - spent) * 100) / 100,
-    percentUsed: limit > 0 ? Math.round((spent / limit) * 100) : 0,
-    over: spent > limit,
+    remaining: (limitCents - spentCents) / 100,
+    percentUsed: limitCents > 0 ? Math.round((spentCents / limitCents) * 100) : 0,
+    over: spentCents > limitCents,
+  };
+}
+
+export type BudgetLevel = "ok" | "warning" | "limit";
+
+/** Exact integer-cent threshold check: warning at >=75%, limit/danger at >=100%. */
+export function budgetLevel(limit: number, spent: number): BudgetLevel {
+  const limitCents = Math.round(limit * 100);
+  if (limitCents <= 0) return "ok";
+  const spentCents = Math.round(spent * 100);
+  if (spentCents >= limitCents) return "limit";
+  if (spentCents * 100 >= limitCents * 75) return "warning";
+  return "ok";
+}
+
+export interface SafeToSpendResult {
+  status: "no-budget" | "past" | "exhausted" | "ok";
+  remaining: number;
+  daysLeft: number;
+  dailyAllowance: number;
+}
+
+/** Remaining budgeted allowance divided by days left in the month, floored to hundredths so it never overspends. */
+export function safeToSpend(
+  totalLimit: number,
+  totalSpent: number,
+  month: string,
+  todayIso: string,
+): SafeToSpendResult {
+  const limitCents = Math.round(totalLimit * 100);
+  if (limitCents <= 0) {
+    return { status: "no-budget", remaining: 0, daysLeft: 0, dailyAllowance: 0 };
+  }
+  const spentCents = Math.round(totalSpent * 100);
+  const remainingCents = limitCents - spentCents;
+  const currentMonth = todayIso.slice(0, 7);
+  const totalDays = Number(monthBounds(month).to.slice(8, 10));
+
+  if (month < currentMonth) {
+    return { status: "past", remaining: remainingCents / 100, daysLeft: 0, dailyAllowance: 0 };
+  }
+
+  const daysLeft =
+    month === currentMonth ? Math.max(1, totalDays - Number(todayIso.slice(8, 10)) + 1) : totalDays;
+
+  if (remainingCents <= 0) {
+    return { status: "exhausted", remaining: remainingCents / 100, daysLeft, dailyAllowance: 0 };
+  }
+
+  return {
+    status: "ok",
+    remaining: remainingCents / 100,
+    daysLeft,
+    dailyAllowance: Math.floor(remainingCents / daysLeft) / 100,
+  };
+}
+
+export type TagBucket = "need" | "want" | "savings" | "untagged";
+
+export interface TagSummaryRow {
+  tag: TagBucket;
+  amount: number;
+  percent: number;
+}
+
+const TAG_ORDER: readonly TagBucket[] = ["need", "want", "savings", "untagged"];
+
+/** Sums monthly expenses by Need / Want / Savings / Untagged using integer cents. */
+export function spendingByTag(
+  expenses: readonly (Dated & { tag?: string })[],
+  month: string,
+): TagSummaryRow[] {
+  const buckets: Record<TagBucket, number> = { need: 0, want: 0, savings: 0, untagged: 0 };
+  let totalCents = 0;
+  for (const e of expenses) {
+    if (!inMonth(e.date, month)) continue;
+    const cents = Math.round(e.amount * 100);
+    totalCents += cents;
+    if (e.tag === "need" || e.tag === "want" || e.tag === "savings") buckets[e.tag] += cents;
+    else buckets.untagged += cents;
+  }
+  return TAG_ORDER.map((tag) => ({
+    tag,
+    amount: buckets[tag] / 100,
+    percent: totalCents > 0 ? Math.round((buckets[tag] / totalCents) * 100) : 0,
+  }));
+}
+
+export interface MetricComparison {
+  current: number;
+  previous: number;
+  delta: number;
+  percentChange: number | null;
+  status: "ok" | "new" | "na";
+}
+
+function buildComparison(current: number, previous: number, requirePositivePrev: boolean): MetricComparison {
+  const currCents = Math.round(current * 100);
+  const prevCents = Math.round(previous * 100);
+  const delta = (currCents - prevCents) / 100;
+  if (prevCents === 0 && currCents === 0) {
+    return { current, previous, delta, percentChange: null, status: "na" };
+  }
+  if (prevCents === 0 && currCents > 0) {
+    return { current, previous, delta, percentChange: null, status: "new" };
+  }
+  if (requirePositivePrev && prevCents <= 0) {
+    return { current, previous, delta, percentChange: null, status: "na" };
+  }
+  const percentChange = Math.round(((currCents - prevCents) / prevCents) * 1000) / 10;
+  return { current, previous, delta, percentChange, status: "ok" };
+}
+
+/** Compares full selected month totals against the previous month. */
+export function compareMonths(
+  expenses: readonly Dated[],
+  income: readonly Dated[],
+  month: string,
+): {
+  previousMonth: string;
+  income: MetricComparison;
+  spending: MetricComparison;
+  savings: MetricComparison;
+} {
+  const previousMonth = shiftMonth(month, -1);
+  const curr = monthSummary(expenses, income, month);
+  const prev = monthSummary(expenses, income, previousMonth);
+  return {
+    previousMonth,
+    income: buildComparison(curr.income, prev.income, false),
+    spending: buildComparison(curr.spending, prev.spending, false),
+    savings: buildComparison(curr.savings, prev.savings, true),
   };
 }

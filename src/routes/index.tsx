@@ -1,9 +1,10 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { AlertTriangle, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useCallback, useState } from "react";
 import { Cell, Pie, PieChart, ResponsiveContainer } from "recharts";
 import { EntryDialog, type EntryTarget } from "@/components/finance/entry-dialog";
 import {
+  BudgetStatusBadge,
   Kbd,
   MonthSwitcher,
   PageHeader,
@@ -17,7 +18,20 @@ import {
 import { QuickPresets } from "@/components/finance/quick-presets";
 import { useNewEntryShortcut } from "@/components/finance/shortcuts";
 import { Button } from "@/components/ui/button";
-import { budgetStatus, inMonth, isoOfDate, monthSummary, spendingByCategory } from "@/lib/finance/calc";
+import {
+  budgetLevel,
+  budgetStatus,
+  compareMonths,
+  inMonth,
+  isoOfDate,
+  monthSummary,
+  safeToSpend,
+  spendingByCategory,
+  spendingByTag,
+  sumAmounts,
+  type MetricComparison,
+  type TagBucket,
+} from "@/lib/finance/calc";
 import { monthSearch, pageHead } from "@/lib/finance/search";
 import { useLedger } from "@/lib/finance/store";
 import { cn } from "@/lib/utils";
@@ -28,7 +42,7 @@ export const Route = createFileRoute("/")({
   validateSearch: monthSearch,
   head: () =>
     pageHead(
-      "Bachat — expenses, salary and savings tracker",
+      "Ledger — expenses, salary and savings tracker",
       "See this month's salary, spending and savings at a glance. Private, with everything kept on your device.",
     ),
   component: Overview,
@@ -50,6 +64,26 @@ function Overview() {
   );
 }
 
+const TAG_META: Record<TagBucket, { label: string; color: string }> = {
+  need: { label: "Need", color: "var(--chart-3)" },
+  want: { label: "Want", color: "var(--chart-2)" },
+  savings: { label: "Savings", color: "var(--primary)" },
+  untagged: { label: "Untagged", color: "var(--muted-foreground)" },
+};
+
+function formatSignedDelta(delta: number, money: (amount: number) => string): string {
+  if (delta > 0) return `+${money(delta)}`;
+  if (delta < 0) return `-${money(-delta)}`;
+  return money(0);
+}
+
+function formatComparisonBadge(metric: MetricComparison): string {
+  if (metric.status === "new") return "New";
+  if (metric.status === "na" || metric.percentChange === null) return "—";
+  if (metric.percentChange > 0) return `+${metric.percentChange}%`;
+  return `${metric.percentChange}%`;
+}
+
 function OverviewBody({ month }: { month: string }) {
   const ledger = useLedger();
   const money = useMoney();
@@ -58,6 +92,9 @@ function OverviewBody({ month }: { month: string }) {
   useNewEntryShortcut(openNewExpense);
 
   const summary = monthSummary(ledger.expenses, ledger.income, month);
+  const comparison = compareMonths(ledger.expenses, ledger.income, month);
+  const tagRows = spendingByTag(ledger.expenses, month);
+  const visibleTagRows = tagRows.filter((row) => row.tag !== "untagged" || row.amount > 0);
   const byCategory = spendingByCategory(ledger.expenses, month);
   const known = new Map(ledger.categories.map((c) => [c.id, c]));
 
@@ -75,18 +112,29 @@ function OverviewBody({ month }: { month: string }) {
       const category = known.get(b.categoryId);
       if (!category) return null;
       const spent = byCategory.get(b.categoryId) ?? 0;
-      return { category, limit: b.limit, spent, ...budgetStatus(b.limit, spent) };
+      return { category, limit: b.limit, spent, level: budgetLevel(b.limit, spent), ...budgetStatus(b.limit, spent) };
     })
     .filter((b) => b !== null)
     .sort((a, b) => b.percentUsed - a.percentUsed);
 
+  const totalBudgetLimit = sumAmounts(budgets.map((b) => ({ amount: b.limit })));
+  const totalBudgetSpent = sumAmounts(budgets.map((b) => ({ amount: b.spent })));
+
   const today = isoOfDate(new Date());
   const defaultDate = inMonth(today, month) ? today : `${month}-01`;
+  const daily = safeToSpend(totalBudgetLimit, totalBudgetSpent, month, today);
+  const isCurrentMonth = month === today.slice(0, 7);
 
   const stats = [
     { label: "Income", value: summary.income, tone: "" },
     { label: "Spending", value: summary.spending, tone: "" },
     { label: "Savings", value: summary.savings, tone: summary.savings < 0 ? "text-destructive" : "text-primary" },
+  ];
+
+  const comparisonRows = [
+    { label: "Income", data: comparison.income, higherIsGood: true },
+    { label: "Spending", data: comparison.spending, higherIsGood: false },
+    { label: "Savings", data: comparison.savings, higherIsGood: true },
   ];
 
   return (
@@ -114,6 +162,132 @@ function OverviewBody({ month }: { month: string }) {
         </div>
         <QuickPresets onSelect={(preset) => setTarget({ kind: "expense", preset })} />
       </div>
+
+      <Panel
+        title={isCurrentMonth ? "Safe to spend today" : "Daily safe to spend"}
+        action={
+          <Link to="/budgets" search={{ m: month }} className="text-xs text-primary underline-offset-4 hover:underline">
+            {daily.status === "no-budget" ? "Set budgets" : "Budgets"}
+          </Link>
+        }
+      >
+        {daily.status === "no-budget" ? (
+          <p className="text-sm text-muted-foreground">
+            No monthly category limits set yet. Add limits on Budgets to see your daily safe-to-spend amount.
+          </p>
+        ) : daily.status === "past" ? (
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <p className="font-display text-xl font-medium text-muted-foreground">Month ended</p>
+            <p className={cn("font-mono text-sm tabular-nums", daily.remaining < 0 ? "text-destructive" : "text-muted-foreground")}>
+              {daily.remaining < 0 ? `Over budget by ${money(-daily.remaining)}` : `${money(daily.remaining)} left unspent`}
+            </p>
+          </div>
+        ) : daily.status === "exhausted" ? (
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <p className="font-mono text-2xl font-medium text-destructive tabular-nums" data-testid="safe-to-spend">
+              {money(0)} <span className="font-sans text-sm font-normal text-muted-foreground">/ day</span>
+            </p>
+            <p className="text-xs text-destructive">
+              {daily.remaining < 0 ? `Over budget by ${money(-daily.remaining)}` : "Budget reached"} · {daily.daysLeft}{" "}
+              {daily.daysLeft === 1 ? "day" : "days"} left
+            </p>
+          </div>
+        ) : (
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <p className="font-mono text-2xl font-medium text-primary tabular-nums" data-testid="safe-to-spend">
+              {money(daily.dailyAllowance)}{" "}
+              <span className="font-sans text-sm font-normal text-muted-foreground">/ day</span>
+            </p>
+            <p className="text-xs text-muted-foreground">
+              {money(daily.remaining)} left across {daily.daysLeft} {daily.daysLeft === 1 ? "day" : "days"}
+            </p>
+          </div>
+        )}
+      </Panel>
+
+      <Panel
+        title="This month vs. last month"
+        action={
+          <span className="text-xs text-muted-foreground">
+            {monthLabel(month)} vs. {monthLabel(comparison.previousMonth)}
+          </span>
+        }
+      >
+        <ul className="divide-y divide-dashed divide-border">
+          {comparisonRows.map(({ label, data, higherIsGood }) => {
+            const favorable = higherIsGood ? data.delta > 0 : data.delta < 0;
+            const unfavorable = higherIsGood ? data.delta < 0 : data.delta > 0;
+            const toneClass = favorable
+              ? "text-primary"
+              : unfavorable
+                ? "text-destructive"
+                : "text-muted-foreground";
+            const badgeClass = favorable
+              ? "border-primary/30 bg-primary/10 text-primary"
+              : unfavorable
+                ? "border-destructive/30 bg-destructive/10 text-destructive"
+                : "border-border bg-muted/60 text-muted-foreground";
+
+            return (
+              <li key={label} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-2.5 text-sm">
+                <div className="min-w-0">
+                  <p className="font-medium">{label}</p>
+                  <p className="truncate font-mono text-xs text-muted-foreground tabular-nums">
+                    {money(data.current)} <span className="font-sans">vs.</span> {money(data.previous)}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className={cn("font-mono text-xs tabular-nums", toneClass)}>
+                    {formatSignedDelta(data.delta, money)}
+                  </span>
+                  <span className={cn("rounded-full border px-2 py-0.5 font-mono text-[11px] font-medium tabular-nums", badgeClass)}>
+                    {formatComparisonBadge(data)}
+                  </span>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      </Panel>
+
+      <Panel title="Need / Want / Savings">
+        {summary.spending === 0 ? (
+          <p className="text-sm text-muted-foreground">No spending recorded for {monthLabel(month)} yet.</p>
+        ) : (
+          <div className="space-y-4">
+            <div className="flex h-2 w-full overflow-hidden rounded-full bg-muted" role="presentation">
+              {visibleTagRows
+                .filter((row) => row.amount > 0)
+                .map((row) => (
+                  <div
+                    key={row.tag}
+                    className="h-full transition-[width] duration-300"
+                    style={{
+                      width: `${Math.max(0, (row.amount / summary.spending) * 100)}%`,
+                      backgroundColor: TAG_META[row.tag].color,
+                    }}
+                  />
+                ))}
+            </div>
+            <ul className="divide-y divide-dashed divide-border">
+              {visibleTagRows.map((row) => (
+                <li key={row.tag} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-2 text-sm">
+                  <span className="flex min-w-0 items-center gap-2">
+                    <span
+                      className="size-2.5 shrink-0 rounded-full"
+                      style={{ backgroundColor: TAG_META[row.tag].color }}
+                      aria-hidden
+                    />
+                    <span className="truncate">{TAG_META[row.tag].label}</span>
+                    <span className="shrink-0 text-xs text-muted-foreground">{row.percent}%</span>
+                  </span>
+                  <span className="font-mono tabular-nums">{money(row.amount)}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </Panel>
 
       <Panel title="Where the money went">
         {slices.length === 0 ? (
@@ -169,20 +343,16 @@ function OverviewBody({ month }: { month: string }) {
           <ul className="space-y-4">
             {budgets.map((b) => (
               <li key={b.category.id}>
-                <div className="mb-1.5 grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-3 text-sm">
-                  <span className="flex min-w-0 items-center gap-2">
+                <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 text-sm">
+                  <span className="flex min-w-0 flex-wrap items-center gap-2">
                     <span className="truncate">{b.category.name}</span>
-                    {b.over ? (
-                      <span className="flex shrink-0 items-center gap-1 text-xs font-medium text-destructive">
-                        <AlertTriangle className="size-3.5" aria-hidden /> Over by {money(-b.remaining)}
-                      </span>
-                    ) : null}
+                    <BudgetStatusBadge level={b.level} over={b.over} remaining={b.remaining} money={money} />
                   </span>
                   <span className="font-mono text-xs text-muted-foreground tabular-nums">
                     {money(b.spent)} / {money(b.limit)}
                   </span>
                 </div>
-                <UsageBar percent={b.percentUsed} over={b.over} />
+                <UsageBar percent={b.percentUsed} over={b.over} level={b.level} />
               </li>
             ))}
           </ul>

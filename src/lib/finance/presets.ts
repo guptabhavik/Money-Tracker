@@ -1,11 +1,10 @@
 import { z } from "zod";
-import { MAX_AMOUNT, MAX_NOTE } from "./backup";
+import { MAX_AMOUNT, MAX_NOTE, MAX_PRESETS, MAX_PRESET_LABEL } from "./backup";
 import { parsePositiveAmount } from "./calc";
 import type { QuickPreset } from "./types";
 
+export { MAX_PRESETS, MAX_PRESET_LABEL };
 export const PRESETS_SETTING_KEY = "presets";
-export const MAX_PRESETS = 12;
-export const MAX_PRESET_LABEL = 32;
 
 const presetSchema = z.object({
   id: z.string().min(1).max(100),

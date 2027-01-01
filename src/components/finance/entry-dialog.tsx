@@ -8,7 +8,14 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { MAX_AMOUNT, MAX_NOTE } from "@/lib/finance/backup";
 import { isISODate, parsePositiveAmount } from "@/lib/finance/calc";
 import { UNDO_DELETE_MS, useLedger } from "@/lib/finance/store";
-import type { Expense, Income } from "@/lib/finance/types";
+import {
+  EXPENSE_TAGS,
+  EXPENSE_TAG_LABELS,
+  isExpenseTag,
+  type Expense,
+  type ExpenseTag,
+  type Income,
+} from "@/lib/finance/types";
 import { cn } from "@/lib/utils";
 import type { PresetDraft } from "./quick-presets";
 
@@ -37,6 +44,8 @@ export function EntryDialog({ target, defaultDate, onClose }: Props) {
   const [categoryId, setCategoryId] = useState(
     initialCategory && ledger.categories.some((c) => c.id === initialCategory) ? initialCategory : "",
   );
+  const initialTag = target.kind === "expense" && isExpenseTag(target.entry?.tag) ? target.entry.tag : null;
+  const [tag, setTag] = useState<ExpenseTag | null>(initialTag);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
 
@@ -53,7 +62,9 @@ export function EntryDialog({ target, defaultDate, onClose }: Props) {
     setSaving(true);
     const id = entry?.id ?? crypto.randomUUID();
     const base = { id, amount: value, date, note: note.trim().slice(0, MAX_NOTE) };
-    const ok = isExpense ? await ledger.saveExpense({ ...base, categoryId }) : await ledger.saveIncome(base);
+    const expenseEntry: Expense = { ...base, categoryId };
+    if (tag) expenseEntry.tag = tag;
+    const ok = isExpense ? await ledger.saveExpense(expenseEntry) : await ledger.saveIncome(base);
     setSaving(false);
     if (ok) {
       toast.success(entry ? "Changes saved" : isExpense ? "Expense added" : "Salary added");
@@ -134,6 +145,36 @@ export function EntryDialog({ target, defaultDate, onClose }: Props) {
                   This preset&apos;s category was deleted — choose a category to continue.
                 </p>
               ) : null}
+            </div>
+          ) : null}
+          {isExpense ? (
+            <div className="space-y-1.5">
+              <Label id="entry-tag-label">Tag (optional)</Label>
+              <div className="flex flex-wrap gap-2" role="group" aria-labelledby="entry-tag-label">
+                {EXPENSE_TAGS.map((option) => {
+                  const selected = tag === option;
+                  return (
+                    <button
+                      key={option}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() => setTag((prev) => (prev === option ? null : option))}
+                      className={cn(
+                        "cursor-pointer rounded-full border px-3 py-1 text-xs font-medium transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden",
+                        selected
+                          ? option === "need"
+                            ? "border-chart-3/60 bg-chart-3/20 text-chart-3"
+                            : option === "want"
+                              ? "border-chart-2/60 bg-chart-2/20 text-chart-2"
+                              : "border-primary/60 bg-primary/20 text-primary"
+                          : "border-border bg-card text-muted-foreground hover:border-border/80 hover:bg-accent/50 hover:text-foreground",
+                      )}
+                    >
+                      {EXPENSE_TAG_LABELS[option]}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           ) : null}
           <div className="space-y-1.5">

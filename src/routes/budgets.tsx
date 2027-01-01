@@ -1,16 +1,32 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { AlertTriangle } from "lucide-react";
 import { toast } from "sonner";
-import { MonthSwitcher, PageHeader, Panel, UsageBar, WhenReady, monthLabel, resolveMonth, useMoney } from "@/components/finance/parts";
+import {
+  BudgetStatusBadge,
+  MonthSwitcher,
+  PageHeader,
+  Panel,
+  UsageBar,
+  WhenReady,
+  monthLabel,
+  resolveMonth,
+  useMoney,
+} from "@/components/finance/parts";
 import { Input } from "@/components/ui/input";
 import { MAX_AMOUNT } from "@/lib/finance/backup";
-import { budgetStatus, parseNonNegativeAmount, parsePositiveAmount, spendingByCategory, sumAmounts } from "@/lib/finance/calc";
+import {
+  budgetLevel,
+  budgetStatus,
+  parseNonNegativeAmount,
+  parsePositiveAmount,
+  spendingByCategory,
+  sumAmounts,
+} from "@/lib/finance/calc";
 import { monthSearch, pageHead } from "@/lib/finance/search";
 import { useLedger } from "@/lib/finance/store";
 
 export const Route = createFileRoute("/budgets")({
   validateSearch: monthSearch,
-  head: () => pageHead("Budgets — Bachat", "Set a monthly limit for each category and see how much is left."),
+  head: () => pageHead("Budgets — Ledger", "Set a monthly limit for each category and see how much is left."),
   component: BudgetsPage,
 });
 
@@ -40,6 +56,7 @@ function BudgetsBody({ month }: { month: string }) {
   const totalLimit = sumAmounts(budgeted.map((c) => ({ amount: limits.get(c.id) ?? 0 })));
   const totalSpent = sumAmounts(budgeted.map((c) => ({ amount: spentBy.get(c.id) ?? 0 })));
   const total = budgetStatus(totalLimit, totalSpent);
+  const totalLevel = budgetLevel(totalLimit, totalSpent);
 
   async function commit(categoryId: string, name: string, raw: string, input: HTMLInputElement) {
     const current = limits.get(categoryId);
@@ -60,16 +77,23 @@ function BudgetsBody({ month }: { month: string }) {
   return (
     <div className="space-y-4">
       {budgeted.length > 0 ? (
-        <Panel title={`All budgets · ${monthLabel(month)}`}>
+        <Panel
+          title={`All budgets · ${monthLabel(month)}`}
+          action={<BudgetStatusBadge level={totalLevel} over={total.over} remaining={total.remaining} money={money} />}
+        >
           <div className="mb-2 grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-3">
-            <p className={`truncate font-mono text-2xl font-medium tabular-nums ${total.over ? "text-destructive" : "text-primary"}`}>
+            <p
+              className={`truncate font-mono text-2xl font-medium tabular-nums ${
+                totalLevel === "limit" ? "text-destructive" : totalLevel === "warning" ? "text-warning" : "text-primary"
+              }`}
+            >
               {total.over ? `${money(-total.remaining)} over` : `${money(total.remaining)} left`}
             </p>
             <p className="font-mono text-xs text-muted-foreground tabular-nums">
               {money(totalSpent)} / {money(totalLimit)}
             </p>
           </div>
-          <UsageBar percent={total.percentUsed} over={total.over} />
+          <UsageBar percent={total.percentUsed} over={total.over} level={totalLevel} />
         </Panel>
       ) : null}
 
@@ -82,21 +106,32 @@ function BudgetsBody({ month }: { month: string }) {
               const limit = limits.get(c.id);
               const spent = spentBy.get(c.id) ?? 0;
               const status = limit === undefined ? null : budgetStatus(limit, spent);
+              const level = limit === undefined ? "ok" : budgetLevel(limit, spent);
               return (
                 <li key={c.id} className="py-3.5" data-testid={`budget-${c.name}`}>
                   <div className="grid grid-cols-[minmax(0,1fr)_7.5rem] items-center gap-3">
                     <div className="min-w-0">
-                      <p className="flex items-center gap-2 text-sm">
+                      <p className="flex flex-wrap items-center gap-2 text-sm">
                         <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: c.color }} aria-hidden />
                         <span className="truncate font-medium">{c.name}</span>
+                        {status ? (
+                          <BudgetStatusBadge level={level} over={status.over} remaining={status.remaining} money={money} />
+                        ) : null}
                       </p>
                       <p className="mt-1 text-xs text-muted-foreground">
                         {status === null ? (
                           <>Spent {money(spent)} · no limit</>
                         ) : status.over ? (
-                          <span className="inline-flex items-center gap-1 font-medium text-destructive">
-                            <AlertTriangle className="size-3.5" aria-hidden />
-                            Over by {money(-status.remaining)} · {status.percentUsed}% used
+                          <span className="font-medium text-destructive">
+                            Spent {money(spent)} · {status.percentUsed}% used
+                          </span>
+                        ) : level === "limit" ? (
+                          <span className="font-medium text-destructive">
+                            Spent {money(spent)} · {money(0)} left · {status.percentUsed}% used
+                          </span>
+                        ) : level === "warning" ? (
+                          <span className="font-medium text-warning">
+                            Spent {money(spent)} · {money(status.remaining)} left · {status.percentUsed}% used
                           </span>
                         ) : (
                           <>
@@ -123,7 +158,7 @@ function BudgetsBody({ month }: { month: string }) {
                   </div>
                   {status ? (
                     <div className="mt-2.5">
-                      <UsageBar percent={status.percentUsed} over={status.over} />
+                      <UsageBar percent={status.percentUsed} over={status.over} level={level} />
                     </div>
                   ) : null}
                 </li>

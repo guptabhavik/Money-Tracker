@@ -27,7 +27,7 @@ import { useLedger } from "@/lib/finance/store";
 import { CATEGORY_COLORS, type Category, type LedgerData } from "@/lib/finance/types";
 
 export const Route = createFileRoute("/more")({
-  head: () => pageHead("More — Bachat", "Choose your currency, manage categories, export a spreadsheet and back up your entries."),
+  head: () => pageHead("More — Ledger", "Choose your currency, manage categories, export a spreadsheet and back up your entries."),
   component: MorePage,
 });
 

@@ -1,15 +1,19 @@
 import { describe, expect, it } from "vitest";
 import { MAX_NOTE, parseBackup, serializeBackup } from "@/lib/finance/backup";
 import {
+  budgetLevel,
   budgetStatus,
+  compareMonths,
   countExtraExpenseFilters,
   filterExpenses,
   monthBounds,
   monthSummary,
   parseNonNegativeAmount,
   parsePositiveAmount,
+  safeToSpend,
   shiftMonth,
   spendingByCategory,
+  spendingByTag,
 } from "@/lib/finance/calc";
 import { entriesToCsv } from "@/lib/finance/csv";
 import { formatMoney } from "@/lib/finance/money";
@@ -262,5 +266,175 @@ describe("expense search params schema", () => {
     expect(parsed.to).toBe("2026-12-31");
     expect(parsed.min).toBeUndefined();
     expect(parsed.max).toBe("250.5");
+  });
+});
+
+describe("budget warning levels", () => {
+  it("uses exact integer-cent ratios for 75% and 100% thresholds", () => {
+    expect(budgetLevel(0, 100)).toBe("ok");
+    expect(budgetLevel(10000, 7499.99)).toBe("ok");
+    expect(budgetLevel(10000, 7499)).toBe("ok");
+    expect(budgetLevel(10000, 7500)).toBe("warning");
+    expect(budgetLevel(10000, 9999.99)).toBe("warning");
+    expect(budgetLevel(10000, 10000)).toBe("limit");
+    expect(budgetLevel(10000, 10000.01)).toBe("limit");
+  });
+});
+
+describe("daily safe to spend", () => {
+  it("returns no-budget when no limits are set", () => {
+    expect(safeToSpend(0, 500, "2027-01", "2027-01-10")).toEqual({
+      status: "no-budget",
+      remaining: 0,
+      daysLeft: 0,
+      dailyAllowance: 0,
+    });
+  });
+
+  it("includes today for the current month and floors to hundredths", () => {
+    expect(safeToSpend(100, 0, "2027-01", "2027-01-29")).toEqual({
+      status: "ok",
+      remaining: 100,
+      daysLeft: 3,
+      dailyAllowance: 33.33,
+    });
+    expect(safeToSpend(500, 200, "2027-01", "2027-01-31")).toEqual({
+      status: "ok",
+      remaining: 300,
+      daysLeft: 1,
+      dailyAllowance: 300,
+    });
+  });
+
+  it("handles past months, future months, and exhausted/over budgets", () => {
+    expect(safeToSpend(1000, 400, "2026-12", "2027-01-01")).toEqual({
+      status: "past",
+      remaining: 600,
+      daysLeft: 0,
+      dailyAllowance: 0,
+    });
+    expect(safeToSpend(2800, 0, "2027-02", "2027-01-01")).toEqual({
+      status: "ok",
+      remaining: 2800,
+      daysLeft: 28,
+      dailyAllowance: 100,
+    });
+    expect(safeToSpend(1000, 1000, "2027-01", "2027-01-15")).toEqual({
+      status: "exhausted",
+      remaining: 0,
+      daysLeft: 17,
+      dailyAllowance: 0,
+    });
+    expect(safeToSpend(1000, 1250.5, "2027-01", "2027-01-15")).toEqual({
+      status: "exhausted",
+      remaining: -250.5,
+      daysLeft: 17,
+      dailyAllowance: 0,
+    });
+  });
+});
+
+describe("spending by Need / Want / Savings tag", () => {
+  it("groups monthly spending in cents and puts legacy entries under untagged", () => {
+    const tagged = [
+      { date: "2026-12-01", amount: 500, tag: "need" },
+      { date: "2026-12-02", amount: 250, tag: "want" },
+      { date: "2026-12-03", amount: 150, tag: "savings" },
+      { date: "2026-12-04", amount: 100 },
+      { date: "2026-11-30", amount: 999, tag: "need" },
+    ];
+    expect(spendingByTag(tagged, "2026-12")).toEqual([
+      { tag: "need", amount: 500, percent: 50 },
+      { tag: "want", amount: 250, percent: 25 },
+      { tag: "savings", amount: 150, percent: 15 },
+      { tag: "untagged", amount: 100, percent: 10 },
+    ]);
+    expect(spendingByTag([], "2026-12")).toEqual([
+      { tag: "need", amount: 0, percent: 0 },
+      { tag: "want", amount: 0, percent: 0 },
+      { tag: "savings", amount: 0, percent: 0 },
+      { tag: "untagged", amount: 0, percent: 0 },
+    ]);
+  });
+});
+
+describe("month-over-month comparison", () => {
+  it("compares income, spending, and savings with safe percentage edge cases", () => {
+    const cmp = compareMonths(expenses, income, "2026-12");
+    expect(cmp.previousMonth).toBe("2026-11");
+    expect(cmp.income).toEqual({
+      current: 60000,
+      previous: 55000,
+      delta: 5000,
+      percentChange: 9.1,
+      status: "ok",
+    });
+    expect(cmp.spending.delta).toBe(16001.3);
+    expect(cmp.spending.status).toBe("ok");
+    expect(cmp.savings.delta).toBe(-11001.3);
+    expect(cmp.savings.status).toBe("ok");
+
+    const zeroToPositive = compareMonths(
+      [{ date: "2027-01-01", amount: 100 }],
+      [],
+      "2027-01",
+    );
+    expect(zeroToPositive.income).toEqual({
+      current: 0,
+      previous: 0,
+      delta: 0,
+      percentChange: null,
+      status: "na",
+    });
+    expect(zeroToPositive.spending).toEqual({
+      current: 100,
+      previous: 0,
+      delta: 100,
+      percentChange: null,
+      status: "new",
+    });
+    expect(zeroToPositive.savings).toEqual({
+      current: -100,
+      previous: 0,
+      delta: -100,
+      percentChange: null,
+      status: "na",
+    });
+
+    const negativePrevSavings = compareMonths(
+      [
+        { date: "2026-12-01", amount: 1000 },
+        { date: "2027-01-01", amount: 200 },
+      ],
+      [{ date: "2027-01-01", amount: 500 }],
+      "2027-01",
+    );
+    expect(negativePrevSavings.savings).toEqual({
+      current: 300,
+      previous: -1000,
+      delta: 1300,
+      percentChange: null,
+      status: "na",
+    });
+  });
+});
+
+describe("backup tag preservation", () => {
+  it("preserves optional expense tags and rejects invalid tags", () => {
+    const taggedData: LedgerData = {
+      currency: "INR",
+      categories: [{ id: "food", name: "Food", color: "oklch(0.7 0.1 150)" }],
+      expenses: [
+        { id: "e1", amount: 100, date: "2026-12-01", categoryId: "food", note: "Lunch", tag: "need" },
+        { id: "e2", amount: 200, date: "2026-12-02", categoryId: "food", note: "Dinner" },
+      ],
+      income: [],
+      budgets: [],
+    };
+    expect(parseBackup(serializeBackup(taggedData, "2026-12-31T00:00:00Z"))).toEqual({ ok: true, data: taggedData });
+
+    const invalid = JSON.parse(serializeBackup(taggedData, "x")) as { expenses: { tag?: string }[] };
+    invalid.expenses[0]!.tag = "invalid";
+    expect(parseBackup(JSON.stringify(invalid)).ok).toBe(false);
   });
 });
