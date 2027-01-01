@@ -78,15 +78,15 @@ export function UsageBar({ percent, over }: { percent: number; over: boolean }) 
   );
 }
 
-/** Entries are read for the signed-in person in the browser, so nothing can be shown until they have arrived. */
+/** Entries live in the browser, so nothing can be shown until the device's storage has been read. */
 export function WhenReady({ children }: { children: ReactNode }) {
   const { status } = useLedger();
   if (status === "unavailable") {
     return (
       <Panel>
-        <p className="font-medium">Your entries could not be loaded.</p>
+        <p className="font-medium">This browser is not letting the tracker save on this device.</p>
         <p className="mt-2 text-sm text-muted-foreground">
-          Check your internet connection, then reload the page. Nothing you saved has been lost.
+          Private or incognito windows often block it. Open the tracker in a normal window and try again.
         </p>
       </Panel>
     );

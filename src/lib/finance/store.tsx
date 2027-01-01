@@ -1,9 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { toast } from "sonner";
-import * as cloud from "./cloud";
-import { readDeviceEntries } from "./db";
-import { DEFAULT_CURRENCY } from "./money";
-import type { Category, Expense, Income, LedgerData } from "./types";
+import * as db from "./db";
+import { DEFAULT_CURRENCY, isCurrencyCode } from "./money";
+import { STARTER_CATEGORIES, type Budget, type Category, type Expense, type Income, type LedgerData } from "./types";
 
 type Status = "loading" | "ready" | "unavailable";
 
@@ -25,25 +24,26 @@ const EMPTY: LedgerData = { currency: DEFAULT_CURRENCY, categories: [], expenses
 
 const LedgerContext = createContext<Ledger | null>(null);
 
-const MOVED_KEY = "bachat-device-entries-moved";
-
-/**
- * Entries made before accounts existed were kept in this browser. The first account that opens
- * here with nothing saved online receives them, once; the copy on the device is left untouched.
- */
 async function loadAll(): Promise<LedgerData> {
-  const online = await cloud.loadAll();
-  if (online.expenses.length > 0 || online.income.length > 0 || online.budgets.length > 0) return online;
-  try {
-    if (localStorage.getItem(MOVED_KEY)) return online;
-    const device = await readDeviceEntries();
-    if (!device || (device.expenses.length === 0 && device.income.length === 0)) return online;
-    await cloud.replaceAll(device);
-    localStorage.setItem(MOVED_KEY, "1");
-    return device;
-  } catch {
-    return online;
+  const settings = await db.getAll<db.Setting>("settings");
+  if (!settings.some((s) => s.key === "seeded")) {
+    await db.putMany("categories", STARTER_CATEGORIES);
+    await db.put("settings", { key: "seeded", value: "1" });
   }
+  const [categories, expenses, income, budgets] = await Promise.all([
+    db.getAll<Category>("categories"),
+    db.getAll<Expense>("expenses"),
+    db.getAll<Income>("income"),
+    db.getAll<Budget>("budgets"),
+  ]);
+  const saved = settings.find((s) => s.key === "currency")?.value;
+  return {
+    currency: isCurrencyCode(saved) ? saved : DEFAULT_CURRENCY,
+    categories,
+    expenses,
+    income,
+    budgets,
+  };
 }
 
 const byName = (a: Category, b: Category) => a.name.localeCompare(b.name);
@@ -52,14 +52,12 @@ function upsert<T>(list: T[], item: T, same: (a: T) => boolean): T[] {
   return list.some(same) ? list.map((x) => (same(x) ? item : x)) : [...list, item];
 }
 
-export function LedgerProvider({ userId, children }: { userId: string; children: ReactNode }) {
+export function LedgerProvider({ children }: { children: ReactNode }) {
   const [data, setData] = useState<LedgerData>(EMPTY);
   const [status, setStatus] = useState<Status>("loading");
 
   useEffect(() => {
     let cancelled = false;
-    setStatus("loading");
-    setData(EMPTY);
     loadAll().then(
       (loaded) => {
         if (cancelled) return;
@@ -73,7 +71,7 @@ export function LedgerProvider({ userId, children }: { userId: string; children:
     return () => {
       cancelled = true;
     };
-  }, [userId]);
+  }, []);
 
   const commit = useCallback(async (write: Promise<void>, apply: (d: LedgerData) => LedgerData) => {
     try {
@@ -81,7 +79,7 @@ export function LedgerProvider({ userId, children }: { userId: string; children:
       setData(apply);
       return true;
     } catch {
-      toast.error("That could not be saved. Check your connection and try again.");
+      toast.error("That could not be saved on this device. Please try again.");
       return false;
     }
   }, []);
@@ -92,36 +90,36 @@ export function LedgerProvider({ userId, children }: { userId: string; children:
       categories: [...data.categories].sort(byName),
       status,
       saveExpense: (e) =>
-        commit(cloud.putExpense(e), (d) => ({ ...d, expenses: upsert(d.expenses, e, (x) => x.id === e.id) })),
+        commit(db.put("expenses", e), (d) => ({ ...d, expenses: upsert(d.expenses, e, (x) => x.id === e.id) })),
       deleteExpense: (id) =>
-        commit(cloud.removeExpense(id), (d) => ({ ...d, expenses: d.expenses.filter((x) => x.id !== id) })),
+        commit(db.remove("expenses", id), (d) => ({ ...d, expenses: d.expenses.filter((x) => x.id !== id) })),
       saveIncome: (i) =>
-        commit(cloud.putIncome(i), (d) => ({ ...d, income: upsert(d.income, i, (x) => x.id === i.id) })),
+        commit(db.put("income", i), (d) => ({ ...d, income: upsert(d.income, i, (x) => x.id === i.id) })),
       deleteIncome: (id) =>
-        commit(cloud.removeIncome(id), (d) => ({ ...d, income: d.income.filter((x) => x.id !== id) })),
+        commit(db.remove("income", id), (d) => ({ ...d, income: d.income.filter((x) => x.id !== id) })),
       saveCategory: (c) =>
-        commit(cloud.putCategory(c), (d) => ({ ...d, categories: upsert(d.categories, c, (x) => x.id === c.id) })),
+        commit(db.put("categories", c), (d) => ({ ...d, categories: upsert(d.categories, c, (x) => x.id === c.id) })),
       deleteCategory: (id) =>
-        commit(cloud.removeCategory(id), (d) => ({
+        commit(db.removeCategory(id), (d) => ({
           ...d,
           categories: d.categories.filter((x) => x.id !== id),
           budgets: d.budgets.filter((b) => b.categoryId !== id),
         })),
       setBudget: (categoryId, limit) =>
         limit === null
-          ? commit(cloud.removeBudget(categoryId), (d) => ({
+          ? commit(db.remove("budgets", categoryId), (d) => ({
               ...d,
               budgets: d.budgets.filter((b) => b.categoryId !== categoryId),
             }))
-          : commit(cloud.putBudget({ categoryId, limit }), (d) => ({
+          : commit(db.put("budgets", { categoryId, limit }), (d) => ({
               ...d,
               budgets: upsert(d.budgets, { categoryId, limit }, (b) => b.categoryId === categoryId),
             })),
       setCurrency: (code) =>
-        commit(cloud.putCurrency(userId, code), (d) => ({ ...d, currency: code })),
-      restore: (next) => commit(cloud.replaceAll(next), () => next),
+        commit(db.put("settings", { key: "currency", value: code }), (d) => ({ ...d, currency: code })),
+      restore: (next) => commit(db.replaceAll(next), () => next),
     }),
-    [data, status, commit, userId],
+    [data, status, commit],
   );
 
   return <LedgerContext.Provider value={value}>{children}</LedgerContext.Provider>;

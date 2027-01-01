@@ -1,12 +1,11 @@
-// Read-only access to entries saved in this browser before accounts existed.
-// New entries are saved online through cloud.ts; nothing is written here any more.
-import { DEFAULT_CURRENCY, isCurrencyCode } from "./money";
-import type { Budget, Category, Expense, Income, LedgerData } from "./types";
+// On-device storage. Everything the user enters lives in this browser's IndexedDB
+// and is never sent over the network.
+import type { LedgerData } from "./types";
 
 const DB_NAME = "ledger-tracker";
 const DB_VERSION = 1;
 
-type StoreName = "categories" | "expenses" | "income" | "budgets" | "settings";
+export type StoreName = "categories" | "expenses" | "income" | "budgets" | "settings";
 
 const KEY_PATHS: Record<StoreName, string> = {
   categories: "id",
@@ -17,7 +16,7 @@ const KEY_PATHS: Record<StoreName, string> = {
 };
 const STORES = Object.keys(KEY_PATHS) as StoreName[];
 
-interface Setting {
+export interface Setting {
   key: string;
   value: string;
 }
@@ -42,7 +41,23 @@ function openDb(): Promise<IDBDatabase> {
   return dbPromise;
 }
 
-function getAll<T>(db: IDBDatabase, store: StoreName): Promise<T[]> {
+async function run(
+  stores: StoreName[],
+  mode: IDBTransactionMode,
+  work: (tx: IDBTransaction) => void,
+): Promise<void> {
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(stores, mode);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error ?? new Error("Storage write failed"));
+    tx.onabort = () => reject(tx.error ?? new Error("Storage write was cancelled"));
+    work(tx);
+  });
+}
+
+export async function getAll<T>(store: StoreName): Promise<T[]> {
+  const db = await openDb();
   return new Promise((resolve, reject) => {
     const request = db.transaction(store, "readonly").objectStore(store).getAll();
     request.onsuccess = () => resolve(request.result as T[]);
@@ -50,18 +65,41 @@ function getAll<T>(db: IDBDatabase, store: StoreName): Promise<T[]> {
   });
 }
 
-/** Null when this browser never held any entries. */
-export async function readDeviceEntries(): Promise<LedgerData | null> {
-  if (typeof indexedDB === "undefined") return null;
-  const db = await openDb();
-  const [settings, categories, expenses, income, budgets] = await Promise.all([
-    getAll<Setting>(db, "settings"),
-    getAll<Category>(db, "categories"),
-    getAll<Expense>(db, "expenses"),
-    getAll<Income>(db, "income"),
-    getAll<Budget>(db, "budgets"),
-  ]);
-  if (!settings.some((s) => s.key === "seeded")) return null;
-  const saved = settings.find((s) => s.key === "currency")?.value;
-  return { currency: isCurrencyCode(saved) ? saved : DEFAULT_CURRENCY, categories, expenses, income, budgets };
+export function put(store: StoreName, value: object): Promise<void> {
+  return run([store], "readwrite", (tx) => {
+    tx.objectStore(store).put(value);
+  });
+}
+
+export function putMany(store: StoreName, values: readonly object[]): Promise<void> {
+  return run([store], "readwrite", (tx) => {
+    for (const value of values) tx.objectStore(store).put(value);
+  });
+}
+
+export function remove(store: StoreName, key: string): Promise<void> {
+  return run([store], "readwrite", (tx) => {
+    tx.objectStore(store).delete(key);
+  });
+}
+
+/** Removes a category together with its budget in one step. */
+export function removeCategory(id: string): Promise<void> {
+  return run(["categories", "budgets"], "readwrite", (tx) => {
+    tx.objectStore("categories").delete(id);
+    tx.objectStore("budgets").delete(id);
+  });
+}
+
+/** Swaps the whole dataset in one transaction, so a failed restore leaves the old data intact. */
+export function replaceAll(data: LedgerData): Promise<void> {
+  return run(STORES, "readwrite", (tx) => {
+    for (const name of STORES) tx.objectStore(name).clear();
+    for (const c of data.categories) tx.objectStore("categories").put(c);
+    for (const e of data.expenses) tx.objectStore("expenses").put(e);
+    for (const i of data.income) tx.objectStore("income").put(i);
+    for (const b of data.budgets) tx.objectStore("budgets").put(b);
+    tx.objectStore("settings").put({ key: "currency", value: data.currency } satisfies Setting);
+    tx.objectStore("settings").put({ key: "seeded", value: "1" } satisfies Setting);
+  });
 }

@@ -24,7 +24,6 @@ import { deliverFile } from "@/lib/finance/download";
 import { CURRENCIES } from "@/lib/finance/money";
 import { pageHead } from "@/lib/finance/search";
 import { useLedger } from "@/lib/finance/store";
-import { AccountPanel } from "@/components/finance/account";
 import { CATEGORY_COLORS, type Category, type LedgerData } from "@/lib/finance/types";
 
 export const Route = createFileRoute("/more")({
@@ -38,7 +37,6 @@ function MorePage() {
       <PageHeader title="More" />
       <WhenReady>
         <div className="space-y-4">
-          <AccountPanel />
           <CurrencyPanel />
           <CategoriesPanel />
           <ExportPanel />
@@ -49,10 +47,13 @@ function MorePage() {
               <div className="space-y-1.5 text-sm text-muted-foreground">
                 <p className="font-medium text-foreground">Private by design</p>
                 <p>
-                  Your entries are saved to your account, so they appear on every device you sign in on. Only you can
-                  see them. The tracker never connects to a bank and never moves money.
+                  There is no sign-in. Everything you enter is saved only in this browser on this device and is never
+                  sent anywhere. The tracker never connects to a bank and never moves money.
                 </p>
-                <p>You can still save a backup file now and then to keep a copy of your own.</p>
+                <p>
+                  Your entries will not appear on other devices, and clearing this browser's saved site data removes
+                  them. Save a backup file now and then to stay safe.
+                </p>
               </div>
             </div>
           </Panel>
@@ -295,7 +296,7 @@ function BackupPanel() {
       <AlertDialog open={pending !== null} onOpenChange={(open) => !open && setPending(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Replace everything in your account?</AlertDialogTitle>
+            <AlertDialogTitle>Replace everything on this device?</AlertDialogTitle>
             <AlertDialogDescription>
               The backup holds {pending?.expenses.length ?? 0} expenses and {pending?.income.length ?? 0} salary
               entries. Restoring it removes what is here now and puts the backup in its place.
