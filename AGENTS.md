@@ -31,7 +31,8 @@ use the editor.
 
 ## Project rules
 
-- All user entries live only in the browser's IndexedDB, accessed solely through `src/lib/finance/db.ts` and the `useLedger()` store. No backend, accounts, server functions or network requests may carry user entries, and no third-party analytics. Why: the owner requires no sign-in and data that stays private on their device.
+- User entries live in Lovable Cloud tables keyed by `user_id` with owner-only RLS, reached solely through `src/lib/finance/cloud.ts` (browser client, runs as the signed-in user) and the `useLedger()` store; multi-row swaps go through a security-invoker SQL function. `src/lib/finance/db.ts` only reads the pre-account IndexedDB copy for the one-time move. No third-party analytics. Why: the owner wants accounts with entries private to each person.
+- Sign-in is Lovable Auth (hosted pages); `__root.tsx` gates the whole tracker on the session and shows the welcome screen otherwise, with `/auth-error` always reachable. Why: every page is private, so one gate replaces per-route guards.
 - Money rules (savings, budget status, month maths, currency formatting, CSV, backup validation) are pure functions in `src/lib/finance/` with tests in `src/test/finance.test.ts`; components do not re-implement them. Why: keeps the figures testable.
-- Pages render entries only inside `<WhenReady>`. Why: storage is browser-only, so rendering it during SSR would mismatch on hydration.
+- Pages render entries only inside `<WhenReady>`. Why: entries load in the browser after sign-in, so rendering them during SSR would mismatch on hydration.
 - The selected month and list filters are URL search params (`m`, `cat`, `q`), not component state.

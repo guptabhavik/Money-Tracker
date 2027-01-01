@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { LayoutDashboard, PiggyBank, Receipt, Settings2, Wallet } from "lucide-react";
 import type { ReactNode } from "react";
+import { AccountSummary } from "./account";
 
 const NAV = [
   { to: "/", label: "Overview", icon: LayoutDashboard },
@@ -10,7 +11,7 @@ const NAV = [
   { to: "/more", label: "More", icon: Settings2 },
 ] as const;
 
-function Wordmark() {
+export function Wordmark() {
   return (
     <span className="flex items-center gap-2 font-display text-xl font-semibold tracking-tight">
       <span className="size-2.5 rounded-full bg-primary" aria-hidden />
@@ -39,16 +40,16 @@ export function AppShell({ children }: { children: ReactNode }) {
             </Link>
           ))}
         </nav>
-        <p className="mt-auto px-2 text-xs leading-relaxed text-muted-foreground">
-          Saved only on this device. Nothing is sent anywhere.
-        </p>
+        <div className="mt-auto">
+          <AccountSummary />
+        </div>
       </aside>
 
       <div className="min-w-0">
         <header className="border-b border-border px-4 py-3 md:hidden">
           <Wordmark />
         </header>
-        <main className="mx-auto w-full max-w-3xl px-4 pt-5 pb-28 md:px-8 md:pt-8 md:pb-12">{children}</main>
+        <main className="mx-auto w-full max-w-3xl px-4 xl:max-w-5xl pt-5 pb-28 md:px-8 md:pt-8 md:pb-12">{children}</main>
       </div>
 
       <nav

@@ -10,14 +10,21 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AuthErrorRouteImport } from './routes/auth-error'
 import { Route as BudgetsRouteImport } from './routes/budgets'
 import { Route as ExpensesRouteImport } from './routes/expenses'
 import { Route as IncomeRouteImport } from './routes/income'
 import { Route as MoreRouteImport } from './routes/more'
+import { Route as ApiAuthSplatRouteImport } from './routes/api/auth.$'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AuthErrorRoute = AuthErrorRouteImport.update({
+  id: '/auth-error',
+  path: '/auth-error',
   getParentRoute: () => rootRouteImport,
 } as any)
 const BudgetsRoute = BudgetsRouteImport.update({
@@ -40,43 +47,78 @@ const MoreRoute = MoreRouteImport.update({
   path: '/more',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
+  id: '/api/auth/$',
+  path: '/api/auth/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/auth-error': typeof AuthErrorRoute
   '/budgets': typeof BudgetsRoute
   '/expenses': typeof ExpensesRoute
   '/income': typeof IncomeRoute
   '/more': typeof MoreRoute
+  '/api/auth/$': typeof ApiAuthSplatRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/auth-error': typeof AuthErrorRoute
   '/budgets': typeof BudgetsRoute
   '/expenses': typeof ExpensesRoute
   '/income': typeof IncomeRoute
   '/more': typeof MoreRoute
+  '/api/auth/$': typeof ApiAuthSplatRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/auth-error': typeof AuthErrorRoute
   '/budgets': typeof BudgetsRoute
   '/expenses': typeof ExpensesRoute
   '/income': typeof IncomeRoute
   '/more': typeof MoreRoute
+  '/api/auth/$': typeof ApiAuthSplatRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/budgets' | '/expenses' | '/income' | '/more'
+  fullPaths:
+    | '/'
+    | '/auth-error'
+    | '/budgets'
+    | '/expenses'
+    | '/income'
+    | '/more'
+    | '/api/auth/$'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/budgets' | '/expenses' | '/income' | '/more'
-  id: '__root__' | '/' | '/budgets' | '/expenses' | '/income' | '/more'
+  to:
+    | '/'
+    | '/auth-error'
+    | '/budgets'
+    | '/expenses'
+    | '/income'
+    | '/more'
+    | '/api/auth/$'
+  id:
+    | '__root__'
+    | '/'
+    | '/auth-error'
+    | '/budgets'
+    | '/expenses'
+    | '/income'
+    | '/more'
+    | '/api/auth/$'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AuthErrorRoute: typeof AuthErrorRoute
   BudgetsRoute: typeof BudgetsRoute
   ExpensesRoute: typeof ExpensesRoute
   IncomeRoute: typeof IncomeRoute
   MoreRoute: typeof MoreRoute
+  ApiAuthSplatRoute: typeof ApiAuthSplatRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -86,6 +128,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/auth-error': {
+      id: '/auth-error'
+      path: '/auth-error'
+      fullPath: '/auth-error'
+      preLoaderRoute: typeof AuthErrorRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/budgets': {
@@ -116,15 +165,24 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof MoreRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/auth/$': {
+      id: '/api/auth/$'
+      path: '/api/auth/$'
+      fullPath: '/api/auth/$'
+      preLoaderRoute: typeof ApiAuthSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AuthErrorRoute: AuthErrorRoute,
   BudgetsRoute: BudgetsRoute,
   ExpensesRoute: ExpensesRoute,
   IncomeRoute: IncomeRoute,
   MoreRoute: MoreRoute,
+  ApiAuthSplatRoute: ApiAuthSplatRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

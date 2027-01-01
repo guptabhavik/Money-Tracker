@@ -3,16 +3,22 @@ import {
   Outlet,
   Link,
   createRootRouteWithContext,
+  useMatchRoute,
   useRouter,
   HeadContent,
   Scripts,
   type ErrorComponentProps,
 } from "@tanstack/react-router";
+import { AuthSessionProvider } from "@lovable.dev/lovable-auth-js";
 import { useEffect, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
 import { AppShell } from "../components/finance/app-shell";
+import { Welcome } from "../components/finance/welcome";
+import { Skeleton } from "../components/ui/skeleton";
 import { Toaster } from "../components/ui/sonner";
+import { loadSession } from "../integrations/auth/session";
+import { lovable } from "../integrations/lovable-client";
 import { LedgerProvider } from "../lib/finance/store";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 
@@ -77,6 +83,8 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
 }
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
+  headers: () => ({ "Cache-Control": "private, no-store" }),
+  beforeLoad: async () => ({ session: await loadSession() }),
   head: () => ({
     // Replace these placeholders with the app's name and description when first building the app.
     // Each content route, / included, must still set its own head(). Never add og:image or
@@ -85,10 +93,10 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
       { title: "Bachat — expenses, salary and savings tracker" },
-      { name: "description", content: "A private tracker for your spending, salary, budgets and savings. Everything stays on your device." },
+      { name: "description", content: "A private tracker for your spending, salary, budgets and savings. Private to your account, on every device you sign in on." },
       { name: "author", content: "Lovable" },
       { property: "og:title", content: "Bachat — expenses, salary and savings tracker" },
-      { property: "og:description", content: "A private tracker for your spending, salary, budgets and savings. Everything stays on your device." },
+      { property: "og:description", content: "A private tracker for your spending, salary, budgets and savings. Private to your account, on every device you sign in on." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
       { name: "twitter:site", content: "@Lovable" },
@@ -128,17 +136,44 @@ function RootShell({ children }: { children: ReactNode }) {
 }
 
 function RootComponent() {
-  const { queryClient } = Route.useRouteContext();
+  const { queryClient, session } = Route.useRouteContext();
 
   return (
     <QueryClientProvider client={queryClient}>
-      {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
-      <LedgerProvider>
-        <AppShell>
-          <Outlet />
-        </AppShell>
-      </LedgerProvider>
+      <AuthSessionProvider client={lovable.auth} session={session}>
+        <SignedInGate />
+      </AuthSessionProvider>
       <Toaster position="top-center" theme="dark" />
     </QueryClientProvider>
   );
+}
+
+// The tracker itself is only for signed-in people; everyone else gets the welcome screen.
+// The sign-in error page stays reachable either way. Who may read which entries is decided
+// by the database's row-level rules, not by this gate.
+function SignedInGate() {
+  const { data, isPending } = lovable.auth.useSession();
+  const onErrorPage = Boolean(useMatchRoute()({ to: "/auth-error" }));
+
+  if (onErrorPage) return <Outlet />;
+  if (data) {
+    return (
+      <LedgerProvider userId={data.user.id}>
+        <AppShell>
+          {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
+          <Outlet />
+        </AppShell>
+      </LedgerProvider>
+    );
+  }
+  if (isPending) {
+    return (
+      <div className="mx-auto w-full max-w-3xl space-y-4 px-4 py-8" aria-busy="true" aria-label="Loading">
+        <Skeleton className="h-10 w-48" />
+        <Skeleton className="h-28 w-full" />
+        <Skeleton className="h-56 w-full" />
+      </div>
+    );
+  }
+  return <Welcome />;
 }
