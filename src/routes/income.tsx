@@ -1,8 +1,19 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { EntryDialog, type EntryTarget } from "@/components/finance/entry-dialog";
-import { MonthSwitcher, PageHeader, Panel, WhenReady, dayLabel, monthLabel, resolveMonth, useMoney } from "@/components/finance/parts";
+import {
+  Kbd,
+  MonthSwitcher,
+  PageHeader,
+  Panel,
+  WhenReady,
+  dayLabel,
+  monthLabel,
+  resolveMonth,
+  useMoney,
+} from "@/components/finance/parts";
+import { useNewEntryShortcut } from "@/components/finance/shortcuts";
 import { Button } from "@/components/ui/button";
 import { inMonth, isoOfDate, sumAmounts } from "@/lib/finance/calc";
 import { monthSearch, pageHead } from "@/lib/finance/search";
@@ -34,6 +45,8 @@ function IncomeBody({ month }: { month: string }) {
   const ledger = useLedger();
   const money = useMoney();
   const [target, setTarget] = useState<EntryTarget | null>(null);
+  const openNewIncome = useCallback(() => setTarget({ kind: "income" }), []);
+  useNewEntryShortcut(openNewIncome);
 
   const items = ledger.income.filter((i) => inMonth(i.date, month)).sort((a, b) => b.date.localeCompare(a.date));
   const today = isoOfDate(new Date());
@@ -50,8 +63,9 @@ function IncomeBody({ month }: { month: string }) {
             {money(sumAmounts(items))}
           </p>
         </div>
-        <Button onClick={() => setTarget({ kind: "income" })}>
+        <Button onClick={openNewIncome}>
           <Plus /> Add salary
+          <Kbd className="ml-1 border-primary-foreground/25 bg-primary-foreground/15 text-primary-foreground">n</Kbd>
         </Button>
       </Panel>
 
@@ -66,7 +80,7 @@ function IncomeBody({ month }: { month: string }) {
                   type="button"
                   onClick={() => setTarget({ kind: "income", entry: i })}
                   aria-label={`Edit salary of ${money(i.amount)}`}
-                  className="grid w-full cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-sm py-2.5 text-left text-sm hover:bg-accent/50 focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-hidden"
+                  className="-mx-2 grid w-[calc(100%+1rem)] cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-md px-2 py-2.5 text-left text-sm transition-colors hover:bg-accent/50 focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-hidden"
                 >
                   <span className="min-w-0">
                     <span className="block truncate">Salary · {dayLabel(i.date)}</span>

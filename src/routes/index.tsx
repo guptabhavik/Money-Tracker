@@ -1,9 +1,21 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { AlertTriangle, Plus } from "lucide-react";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { Cell, Pie, PieChart, ResponsiveContainer } from "recharts";
 import { EntryDialog, type EntryTarget } from "@/components/finance/entry-dialog";
-import { MonthSwitcher, PageHeader, Panel, UsageBar, WhenReady, monthLabel, resolveMonth, useMoney } from "@/components/finance/parts";
+import {
+  Kbd,
+  MonthSwitcher,
+  PageHeader,
+  Panel,
+  UsageBar,
+  WhenReady,
+  monthLabel,
+  resolveMonth,
+  useMoney,
+} from "@/components/finance/parts";
+import { QuickPresets } from "@/components/finance/quick-presets";
+import { useNewEntryShortcut } from "@/components/finance/shortcuts";
 import { Button } from "@/components/ui/button";
 import { budgetStatus, inMonth, isoOfDate, monthSummary, spendingByCategory } from "@/lib/finance/calc";
 import { monthSearch, pageHead } from "@/lib/finance/search";
@@ -42,6 +54,8 @@ function OverviewBody({ month }: { month: string }) {
   const ledger = useLedger();
   const money = useMoney();
   const [target, setTarget] = useState<EntryTarget | null>(null);
+  const openNewExpense = useCallback(() => setTarget({ kind: "expense" }), []);
+  useNewEntryShortcut(openNewExpense);
 
   const summary = monthSummary(ledger.expenses, ledger.income, month);
   const byCategory = spendingByCategory(ledger.expenses, month);
@@ -88,13 +102,17 @@ function OverviewBody({ month }: { month: string }) {
         ))}
       </div>
 
-      <div className="flex flex-wrap gap-2">
-        <Button onClick={() => setTarget({ kind: "expense" })}>
-          <Plus /> Add expense
-        </Button>
-        <Button variant="outline" onClick={() => setTarget({ kind: "income" })}>
-          <Plus /> Add salary
-        </Button>
+      <div className="space-y-3">
+        <div className="flex flex-wrap gap-2">
+          <Button onClick={openNewExpense}>
+            <Plus /> Add expense
+            <Kbd className="ml-1 border-primary-foreground/25 bg-primary-foreground/15 text-primary-foreground">n</Kbd>
+          </Button>
+          <Button variant="outline" onClick={() => setTarget({ kind: "income" })}>
+            <Plus /> Add salary
+          </Button>
+        </div>
+        <QuickPresets onSelect={(preset) => setTarget({ kind: "expense", preset })} />
       </div>
 
       <Panel title="Where the money went">

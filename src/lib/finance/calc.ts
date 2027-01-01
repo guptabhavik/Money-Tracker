@@ -6,6 +6,122 @@ interface Dated {
 }
 
 const pad = (n: number) => String(n).padStart(2, "0");
+const DEFAULT_MAX_AMOUNT = 1_000_000_000_000;
+const UNSIGNED_DECIMAL = /^(?:\d+(?:\.\d*)?|\.\d+)$/;
+
+/** Parses a positive finite decimal amount rounded safely to hundredths, rejecting signs and exponents. */
+export function parsePositiveAmount(raw: string, max: number = DEFAULT_MAX_AMOUNT): number | null {
+  const text = raw.trim();
+  if (!UNSIGNED_DECIMAL.test(text)) return null;
+  const parsed = Number(text);
+  if (!Number.isFinite(parsed)) return null;
+  const cents = Math.round(parsed * 100);
+  if (!Number.isSafeInteger(cents) || cents <= 0) return null;
+  const rounded = cents / 100;
+  return rounded <= max ? rounded : null;
+}
+
+/** Parses a non-negative finite decimal amount rounded safely to hundredths (0 allowed). */
+export function parseNonNegativeAmount(raw: string, max: number = DEFAULT_MAX_AMOUNT): number | null {
+  const text = raw.trim();
+  if (!UNSIGNED_DECIMAL.test(text)) return null;
+  const parsed = Number(text);
+  if (!Number.isFinite(parsed)) return null;
+  const cents = Math.round(parsed * 100);
+  if (!Number.isSafeInteger(cents) || cents < 0) return null;
+  const rounded = cents / 100;
+  return rounded <= max ? rounded : null;
+}
+
+export interface ExpenseFilterInput {
+  cat?: string | undefined;
+  q?: string | undefined;
+  from?: string | undefined;
+  to?: string | undefined;
+  min?: string | undefined;
+  max?: string | undefined;
+}
+
+export interface FilterableExpense {
+  id: string;
+  amount: number;
+  date: string;
+  categoryId: string;
+  note: string;
+}
+
+export function countExtraExpenseFilters(filters: ExpenseFilterInput): number {
+  let count = 0;
+  if (filters.from) count += 1;
+  if (filters.to) count += 1;
+  if (filters.min !== undefined && filters.min !== "") count += 1;
+  if (filters.max !== undefined && filters.max !== "") count += 1;
+  return count;
+}
+
+/** Filters expenses by month (or across all months when from/to is set), category, text, date range, and cent-exact min/max. */
+export function filterExpenses<T extends FilterableExpense>(
+  expenses: readonly T[],
+  categoryNames: ReadonlyMap<string, string>,
+  month: string,
+  filters: ExpenseFilterInput,
+  maxAmount: number = DEFAULT_MAX_AMOUNT,
+): { items: T[]; error: string | null; usesDateRange: boolean } {
+  const from = filters.from?.trim() || undefined;
+  const to = filters.to?.trim() || undefined;
+  const minText = filters.min?.trim() ?? "";
+  const maxText = filters.max?.trim() ?? "";
+
+  if ((from && !isISODate(from)) || (to && !isISODate(to))) {
+    return { items: [], error: "Enter valid dates for the range filter.", usesDateRange: true };
+  }
+  if (from && to && from > to) {
+    return { items: [], error: "Start date must be on or before end date.", usesDateRange: true };
+  }
+
+  const minVal = minText ? parseNonNegativeAmount(minText, maxAmount) : null;
+  const maxVal = maxText ? parseNonNegativeAmount(maxText, maxAmount) : null;
+  if ((minText && minVal === null) || (maxText && maxVal === null)) {
+    return { items: [], error: "Enter valid amounts for the min/max filter.", usesDateRange: Boolean(from || to) };
+  }
+  const minCents = minVal !== null ? Math.round(minVal * 100) : null;
+  const maxCents = maxVal !== null ? Math.round(maxVal * 100) : null;
+  if (minCents !== null && maxCents !== null && minCents > maxCents) {
+    return {
+      items: [],
+      error: "Minimum amount must be less than or equal to maximum amount.",
+      usesDateRange: Boolean(from || to),
+    };
+  }
+
+  const usesDateRange = Boolean(from || to);
+  const query = (filters.q ?? "").trim().toLowerCase();
+  const catFilter = filters.cat && filters.cat !== "all" ? filters.cat : undefined;
+
+  const items = expenses
+    .filter((e) => {
+      if (usesDateRange) {
+        if (from && e.date < from) return false;
+        if (to && e.date > to) return false;
+      } else if (!inMonth(e.date, month)) {
+        return false;
+      }
+      if (catFilter && e.categoryId !== catFilter) return false;
+      if (minCents !== null || maxCents !== null) {
+        const cents = Math.round(e.amount * 100);
+        if (minCents !== null && cents < minCents) return false;
+        if (maxCents !== null && cents > maxCents) return false;
+      }
+      if (query) {
+        const categoryName = (categoryNames.get(e.categoryId) ?? "Uncategorised").toLowerCase();
+        if (!e.note.toLowerCase().includes(query) && !categoryName.includes(query)) return false;
+      }
+      return true;
+    })
+    .sort((a, b) => b.date.localeCompare(a.date));
+
+  return { items, error: null, usesDateRange };
+}
 
 export function isMonthKey(value: unknown): value is string {
   return typeof value === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(value);

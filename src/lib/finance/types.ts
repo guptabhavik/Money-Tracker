@@ -26,6 +26,14 @@ export interface Budget {
   limit: number;
 }
 
+export interface QuickPreset {
+  id: string;
+  label: string;
+  amount: number;
+  categoryId: string;
+  note?: string;
+}
+
 export interface LedgerData {
   currency: string;
   categories: Category[];

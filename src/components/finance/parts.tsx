@@ -78,6 +78,19 @@ export function UsageBar({ percent, over }: { percent: number; over: boolean }) 
   );
 }
 
+export function Kbd({ children, className }: { children: ReactNode; className?: string }) {
+  return (
+    <kbd
+      className={cn(
+        "hidden items-center justify-center rounded border border-border/80 bg-muted/70 px-1.5 py-0.5 font-mono text-[10px] leading-none font-medium text-muted-foreground sm:inline-flex",
+        className,
+      )}
+    >
+      {children}
+    </kbd>
+  );
+}
+
 /** Entries live in the browser, so nothing can be shown until the device's storage has been read. */
 export function WhenReady({ children }: { children: ReactNode }) {
   const { status } = useLedger();

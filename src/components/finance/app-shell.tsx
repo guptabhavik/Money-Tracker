@@ -1,6 +1,8 @@
-import { Link } from "@tanstack/react-router";
+import { Link, useRouter } from "@tanstack/react-router";
 import { LayoutDashboard, PiggyBank, Receipt, Settings2, Wallet } from "lucide-react";
-import type { ReactNode } from "react";
+import { useCallback, type ReactNode } from "react";
+import { useGlobalSearchShortcut } from "@/components/finance/shortcuts";
+import { isMonthKey } from "@/lib/finance/calc";
 
 const NAV = [
   { to: "/", label: "Overview", icon: LayoutDashboard },
@@ -20,6 +22,15 @@ function Wordmark() {
 }
 
 export function AppShell({ children }: { children: ReactNode }) {
+  const router = useRouter();
+  const goToExpenses = useCallback(() => {
+    const search = router.state.location.search as Record<string, unknown>;
+    const m = typeof search["m"] === "string" && isMonthKey(search["m"]) ? search["m"] : undefined;
+    void router.navigate({ to: "/expenses", search: m ? { m } : {} });
+  }, [router]);
+
+  useGlobalSearchShortcut(goToExpenses);
+
   return (
     <div className="min-h-dvh md:grid md:grid-cols-[13.5rem_minmax(0,1fr)]">
       <aside className="sticky top-0 hidden h-dvh flex-col border-r border-sidebar-border bg-sidebar px-4 py-6 md:flex">

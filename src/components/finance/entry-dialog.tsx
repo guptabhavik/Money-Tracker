@@ -6,12 +6,14 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { MAX_AMOUNT, MAX_NOTE } from "@/lib/finance/backup";
-import { isISODate } from "@/lib/finance/calc";
-import { useLedger } from "@/lib/finance/store";
+import { isISODate, parsePositiveAmount } from "@/lib/finance/calc";
+import { UNDO_DELETE_MS, useLedger } from "@/lib/finance/store";
 import type { Expense, Income } from "@/lib/finance/types";
+import { cn } from "@/lib/utils";
+import type { PresetDraft } from "./quick-presets";
 
 export type EntryTarget =
-  | { kind: "expense"; entry?: Expense }
+  | { kind: "expense"; entry?: Expense; preset?: PresetDraft }
   | { kind: "income"; entry?: Income };
 
 interface Props {
@@ -24,10 +26,14 @@ export function EntryDialog({ target, defaultDate, onClose }: Props) {
   const ledger = useLedger();
   const { entry, kind } = target;
   const isExpense = kind === "expense";
-  const [amount, setAmount] = useState(entry ? String(entry.amount) : "");
+  const preset = target.kind === "expense" ? target.preset : undefined;
+  const [amount, setAmount] = useState(
+    entry ? String(entry.amount) : preset ? String(preset.amount) : "",
+  );
   const [date, setDate] = useState(entry?.date ?? defaultDate);
-  const [note, setNote] = useState(entry?.note ?? "");
-  const initialCategory = target.kind === "expense" ? target.entry?.categoryId : undefined;
+  const [note, setNote] = useState(entry?.note ?? preset?.note ?? "");
+  const initialCategory =
+    target.kind === "expense" ? (target.entry?.categoryId ?? target.preset?.categoryId) : undefined;
   const [categoryId, setCategoryId] = useState(
     initialCategory && ledger.categories.some((c) => c.id === initialCategory) ? initialCategory : "",
   );
@@ -35,11 +41,12 @@ export function EntryDialog({ target, defaultDate, onClose }: Props) {
   const [saving, setSaving] = useState(false);
 
   const noun = isExpense ? "expense" : "salary";
+  const needsCategoryPick = Boolean(preset?.missingCategory && !categoryId);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    const value = Math.round(Number(amount) * 100) / 100;
-    if (!(value > 0) || value > MAX_AMOUNT) return setError("Enter an amount above 0.");
+    const value = parsePositiveAmount(amount, MAX_AMOUNT);
+    if (value === null) return setError("Enter an amount above 0.");
     if (!isISODate(date)) return setError("Pick a valid date.");
     if (isExpense && !categoryId) return setError("Choose a category.");
     setError("");
@@ -59,13 +66,16 @@ export function EntryDialog({ target, defaultDate, onClose }: Props) {
     const ok =
       target.kind === "expense" ? await ledger.deleteExpense(entry.id) : await ledger.deleteIncome(entry.id);
     if (!ok) return;
+    const deletedKind = target.kind;
+    const deletedId = entry.id;
     onClose();
     toast(isExpense ? "Expense deleted" : "Salary entry deleted", {
+      duration: UNDO_DELETE_MS,
       action: {
         label: "Undo",
         onClick: () => {
-          if (target.kind === "expense" && target.entry) void ledger.saveExpense(target.entry);
-          if (target.kind === "income" && target.entry) void ledger.saveIncome(target.entry);
+          const restored = ledger.undoDelete(deletedKind, deletedId);
+          if (restored) toast.success(isExpense ? "Expense restored" : "Salary entry restored");
         },
       },
     });
@@ -107,7 +117,7 @@ export function EntryDialog({ target, defaultDate, onClose }: Props) {
                 <p className="text-sm text-muted-foreground">Add a category on the More screen first.</p>
               ) : (
                 <Select value={categoryId} onValueChange={setCategoryId}>
-                  <SelectTrigger id="entry-category">
+                  <SelectTrigger id="entry-category" className={cn(needsCategoryPick && "border-warning")}>
                     <SelectValue placeholder="Choose a category" />
                   </SelectTrigger>
                   <SelectContent>
@@ -119,6 +129,11 @@ export function EntryDialog({ target, defaultDate, onClose }: Props) {
                   </SelectContent>
                 </Select>
               )}
+              {needsCategoryPick ? (
+                <p role="alert" className="text-xs text-warning">
+                  This preset&apos;s category was deleted — choose a category to continue.
+                </p>
+              ) : null}
             </div>
           ) : null}
           <div className="space-y-1.5">

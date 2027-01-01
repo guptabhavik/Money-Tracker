@@ -1,15 +1,37 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { Plus, Search } from "lucide-react";
-import { useState } from "react";
+import { Plus, Search, SlidersHorizontal, X } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { EntryDialog, type EntryTarget } from "@/components/finance/entry-dialog";
-import { MonthSwitcher, PageHeader, Panel, WhenReady, dayLabel, monthLabel, resolveMonth, useMoney } from "@/components/finance/parts";
+import {
+  Kbd,
+  MonthSwitcher,
+  PageHeader,
+  Panel,
+  WhenReady,
+  dayLabel,
+  monthLabel,
+  resolveMonth,
+  useMoney,
+} from "@/components/finance/parts";
+import { QuickPresets } from "@/components/finance/quick-presets";
+import { registerSearchFocuser, useNewEntryShortcut } from "@/components/finance/shortcuts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { inMonth, isoOfDate, sumAmounts } from "@/lib/finance/calc";
+import { MAX_AMOUNT, MAX_NOTE } from "@/lib/finance/backup";
+import {
+  countExtraExpenseFilters,
+  filterExpenses,
+  inMonth,
+  isoOfDate,
+  parseNonNegativeAmount,
+  sumAmounts,
+} from "@/lib/finance/calc";
 import { expenseSearch, pageHead } from "@/lib/finance/search";
 import { useLedger } from "@/lib/finance/store";
 import type { Expense } from "@/lib/finance/types";
+import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/expenses")({
   validateSearch: expenseSearch,
@@ -36,83 +58,272 @@ function ExpensesPage() {
 }
 
 function ExpensesBody({ month }: { month: string }) {
-  const { cat, q } = Route.useSearch();
+  const { cat, q, from, to, min, max } = Route.useSearch();
   const navigate = Route.useNavigate();
   const ledger = useLedger();
   const money = useMoney();
   const [target, setTarget] = useState<EntryTarget | null>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+
+  const [minDraft, setMinDraft] = useState(min ?? "");
+  const [maxDraft, setMaxDraft] = useState(max ?? "");
+
+  const initialExtraCount = countExtraExpenseFilters({ from, to, min, max });
+  const [filtersOpen, setFiltersOpen] = useState(initialExtraCount > 0);
+
+  useEffect(() => {
+    setMinDraft(min ?? "");
+  }, [min]);
+
+  useEffect(() => {
+    setMaxDraft(max ?? "");
+  }, [max]);
+
+  useEffect(() => {
+    return registerSearchFocuser(() => searchInputRef.current?.focus());
+  }, []);
+
+  const openNewExpense = useCallback(() => setTarget({ kind: "expense" }), []);
+  useNewEntryShortcut(openNewExpense);
 
   const known = new Map(ledger.categories.map((c) => [c.id, c]));
+  const categoryNames = new Map(ledger.categories.map((c) => [c.id, c.name]));
   const category = cat && known.has(cat) ? cat : ALL;
-  const query = (q ?? "").trim().toLowerCase();
 
-  const inThisMonth = ledger.expenses.filter((e) => inMonth(e.date, month));
-  const shown = inThisMonth
-    .filter((e) => category === ALL || e.categoryId === category)
-    .filter((e) => !query || e.note.toLowerCase().includes(query))
-    .sort((a, b) => b.date.localeCompare(a.date));
+  const extraCount = countExtraExpenseFilters({ from, to, min: minDraft, max: maxDraft });
+  const { items: shown, error: filterError, usesDateRange } = filterExpenses(
+    ledger.expenses,
+    categoryNames,
+    month,
+    { cat: category, q, from, to, min: minDraft, max: maxDraft },
+    MAX_AMOUNT,
+  );
 
   const days = new Map<string, Expense[]>();
   for (const e of shown) days.set(e.date, [...(days.get(e.date) ?? []), e]);
 
   const today = isoOfDate(new Date());
   const defaultDate = inMonth(today, month) ? today : `${month}-01`;
-  const filtered = category !== ALL || query !== "";
+  const hasQuery = Boolean((q ?? "").trim());
+  const filtered = category !== ALL || hasQuery || extraCount > 0;
+
+  function updateAmountParam(key: "min" | "max", raw: string) {
+    if (key === "min") setMinDraft(raw);
+    else setMaxDraft(raw);
+    const trimmed = raw.trim();
+    if (!trimmed) {
+      void navigate({ to: ".", replace: true, search: (prev) => ({ ...prev, [key]: undefined }) });
+      return;
+    }
+    if (parseNonNegativeAmount(trimmed, MAX_AMOUNT) !== null) {
+      void navigate({ to: ".", replace: true, search: (prev) => ({ ...prev, [key]: trimmed }) });
+    }
+  }
+
+  function clearFilters() {
+    setMinDraft("");
+    setMaxDraft("");
+    void navigate({
+      to: ".",
+      replace: true,
+      search: (prev) => ({ m: prev.m, cat: undefined, q: undefined, from: undefined, to: undefined, min: undefined, max: undefined }),
+    });
+  }
 
   return (
     <div className="space-y-4">
       <Panel className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
         <div className="min-w-0">
           <p className="text-xs font-medium tracking-[0.14em] text-muted-foreground uppercase">
-            {filtered ? "Matching expenses" : `Spent in ${monthLabel(month)}`}
+            {usesDateRange
+              ? "Matching expenses · custom range"
+              : filtered
+                ? "Matching expenses"
+                : `Spent in ${monthLabel(month)}`}
           </p>
           <p className="mt-1 truncate font-mono text-2xl font-medium tabular-nums" data-testid="expenses-total">
             {money(sumAmounts(shown))}
           </p>
         </div>
-        <Button onClick={() => setTarget({ kind: "expense" })}>
+        <Button onClick={openNewExpense}>
           <Plus /> Add expense
+          <Kbd className="ml-1 border-primary-foreground/25 bg-primary-foreground/15 text-primary-foreground">n</Kbd>
         </Button>
       </Panel>
 
-      <div className="grid gap-2 sm:grid-cols-[12rem_minmax(0,1fr)]">
-        <Select
-          value={category}
-          onValueChange={(value) =>
-            navigate({ to: ".", search: (prev) => ({ ...prev, cat: value === ALL ? undefined : value }) })
-          }
-        >
-          <SelectTrigger aria-label="Filter by category">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={ALL}>All categories</SelectItem>
-            {ledger.categories.map((c) => (
-              <SelectItem key={c.id} value={c.id}>
-                {c.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <div className="relative">
-          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-          <Input
-            type="search"
-            aria-label="Search notes"
-            placeholder="Search notes"
-            className="pl-9"
-            value={q ?? ""}
-            onChange={(e) =>
-              navigate({ to: ".", replace: true, search: (prev) => ({ ...prev, q: e.target.value || undefined }) })
+      <QuickPresets onSelect={(preset) => setTarget({ kind: "expense", preset })} />
+
+      <div className="space-y-2.5">
+        <div className="grid gap-2 sm:grid-cols-[11rem_minmax(0,1fr)_auto]">
+          <Select
+            value={category}
+            onValueChange={(value) =>
+              navigate({ to: ".", search: (prev) => ({ ...prev, cat: value === ALL ? undefined : value }) })
             }
-          />
+          >
+            <SelectTrigger aria-label="Filter by category">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL}>All categories</SelectItem>
+              {ledger.categories.map((c) => (
+                <SelectItem key={c.id} value={c.id}>
+                  {c.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+
+          <div className="relative">
+            <Search
+              className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+              aria-hidden
+            />
+            <Input
+              ref={searchInputRef}
+              id="expense-search"
+              type="search"
+              maxLength={MAX_NOTE}
+              aria-label="Search notes or categories"
+              placeholder="Search notes or categories"
+              className={cn("pl-9", !q && "sm:pr-10")}
+              value={q ?? ""}
+              onChange={(e) =>
+                navigate({
+                  to: ".",
+                  replace: true,
+                  search: (prev) => ({ ...prev, q: e.target.value.slice(0, MAX_NOTE) || undefined }),
+                })
+              }
+            />
+            {!q ? <Kbd className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2">/</Kbd> : null}
+          </div>
+
+          <Button
+            type="button"
+            variant={filtersOpen || extraCount > 0 ? "secondary" : "outline"}
+            aria-expanded={filtersOpen}
+            aria-controls="expense-extra-filters"
+            onClick={() => setFiltersOpen((open) => !open)}
+            className="justify-center gap-1.5"
+          >
+            <SlidersHorizontal className="size-4" aria-hidden />
+            Filters
+            {extraCount > 0 ? (
+              <span className="inline-flex size-5 items-center justify-center rounded-full bg-primary/20 font-mono text-[11px] font-medium text-primary tabular-nums">
+                {extraCount}
+              </span>
+            ) : null}
+          </Button>
         </div>
+
+        {filtersOpen ? (
+          <Panel className="space-y-3 p-3.5 sm:p-4">
+            <div id="expense-extra-filters" aria-label="Additional filters" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="space-y-1.5">
+                <Label htmlFor="filter-from" className="text-xs text-muted-foreground">
+                  From date
+                </Label>
+                <Input
+                  id="filter-from"
+                  type="date"
+                  value={from ?? ""}
+                  onChange={(e) =>
+                    navigate({
+                      to: ".",
+                      replace: true,
+                      search: (prev) => ({ ...prev, from: e.target.value || undefined }),
+                    })
+                  }
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="filter-to" className="text-xs text-muted-foreground">
+                  To date
+                </Label>
+                <Input
+                  id="filter-to"
+                  type="date"
+                  value={to ?? ""}
+                  onChange={(e) =>
+                    navigate({
+                      to: ".",
+                      replace: true,
+                      search: (prev) => ({ ...prev, to: e.target.value || undefined }),
+                    })
+                  }
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="filter-min" className="text-xs text-muted-foreground">
+                  Min amount
+                </Label>
+                <Input
+                  id="filter-min"
+                  type="number"
+                  inputMode="decimal"
+                  min="0"
+                  step="0.01"
+                  placeholder="0"
+                  className="font-mono"
+                  value={minDraft}
+                  onChange={(e) => updateAmountParam("min", e.target.value)}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="filter-max" className="text-xs text-muted-foreground">
+                  Max amount
+                </Label>
+                <Input
+                  id="filter-max"
+                  type="number"
+                  inputMode="decimal"
+                  min="0"
+                  step="0.01"
+                  placeholder="Any"
+                  className="font-mono"
+                  value={maxDraft}
+                  onChange={(e) => updateAmountParam("max", e.target.value)}
+                />
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+              <span>
+                {usesDateRange
+                  ? "Custom date range searches across all months."
+                  : "Set From or To to search across all months."}
+              </span>
+              {filtered ? (
+                <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={clearFilters}>
+                  <X className="size-3.5" /> Clear filters
+                </Button>
+              ) : null}
+            </div>
+          </Panel>
+        ) : filtered ? (
+          <div className="flex flex-wrap items-center justify-between gap-2 px-0.5 text-xs text-muted-foreground">
+            <span>{usesDateRange ? "Custom date range searches across all months." : "Filters active."}</span>
+            <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={clearFilters}>
+              <X className="size-3.5" /> Clear filters
+            </Button>
+          </div>
+        ) : null}
+
+        {filterError ? (
+          <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+            {filterError}
+          </p>
+        ) : null}
       </div>
 
       {days.size === 0 ? (
         <Panel>
           <p className="text-sm text-muted-foreground">
-            {filtered ? "No expenses match these filters." : `No expenses recorded for ${monthLabel(month)} yet.`}
+            {filterError
+              ? "Adjust your filters to see matching expenses."
+              : filtered
+                ? "No expenses match these filters."
+                : `No expenses recorded for ${monthLabel(month)} yet.`}
           </p>
         </Panel>
       ) : (
@@ -127,7 +338,7 @@ function ExpensesBody({ month }: { month: string }) {
                       type="button"
                       onClick={() => setTarget({ kind: "expense", entry: e })}
                       aria-label={`Edit ${c?.name ?? "Uncategorised"} expense of ${money(e.amount)}`}
-                      className="grid w-full cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-sm py-2.5 text-left text-sm hover:bg-accent/50 focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-hidden"
+                      className="-mx-2 grid w-[calc(100%+1rem)] cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-md px-2 py-2.5 text-left text-sm transition-colors hover:bg-accent/50 focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-hidden"
                     >
                       <span className="flex min-w-0 items-center gap-2.5">
                         <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: c?.color ?? "var(--muted-foreground)" }} aria-hidden />

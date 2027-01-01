@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { MonthSwitcher, PageHeader, Panel, UsageBar, WhenReady, monthLabel, resolveMonth, useMoney } from "@/components/finance/parts";
 import { Input } from "@/components/ui/input";
 import { MAX_AMOUNT } from "@/lib/finance/backup";
-import { budgetStatus, spendingByCategory, sumAmounts } from "@/lib/finance/calc";
+import { budgetStatus, parseNonNegativeAmount, parsePositiveAmount, spendingByCategory, sumAmounts } from "@/lib/finance/calc";
 import { monthSearch, pageHead } from "@/lib/finance/search";
 import { useLedger } from "@/lib/finance/store";
 
@@ -44,12 +44,12 @@ function BudgetsBody({ month }: { month: string }) {
   async function commit(categoryId: string, name: string, raw: string, input: HTMLInputElement) {
     const current = limits.get(categoryId);
     const text = raw.trim();
-    if (text === "" || Number(text) === 0) {
+    if (text === "" || parseNonNegativeAmount(text, MAX_AMOUNT) === 0) {
       if (current !== undefined && (await ledger.setBudget(categoryId, null))) toast(`Limit removed for ${name}`);
       return;
     }
-    const value = Math.round(Number(text) * 100) / 100;
-    if (!(value > 0) || value > MAX_AMOUNT) {
+    const value = parsePositiveAmount(text, MAX_AMOUNT);
+    if (value === null) {
       toast.error("Enter a limit above 0, or leave it empty for no limit.");
       input.value = current === undefined ? "" : String(current);
       return;
