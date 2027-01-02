@@ -246,376 +246,392 @@ function OverviewBody({ month }: { month: string }) {
       ) : null}
 
       <div className="grid items-start gap-4 lg:grid-cols-2">
-        <Panel
-          title="Spending trend"
-          action={
-            <span className="text-xs text-muted-foreground">Daily · {monthLabel(month)}</span>
-          }
-          className="lg:col-start-1"
-        >
-          <div
-            role="img"
-            aria-label={`Daily spending trend for ${monthLabel(month)}`}
-            className="grid h-36 items-end gap-1"
-            style={{ gridTemplateColumns: `repeat(${daysInMonth}, minmax(0, 1fr))` }}
+        <div className="space-y-4">
+          <Panel
+            title="Spending trend"
+            action={
+              <span className="text-xs text-muted-foreground">Daily · {monthLabel(month)}</span>
+            }
           >
-            {dailySpending.map(({ day, amount }) => (
-              <div
-                key={day}
-                className="group relative flex h-full items-end justify-center"
-                title={`${monthLabel(month).split(" ")[0]} ${Number(day)}: ${money(amount)}`}
-              >
-                <span
-                  className={cn(
-                    "w-full max-w-3 rounded-t-sm transition-colors group-hover:bg-primary",
-                    amount > 0 ? "bg-primary/75" : "bg-muted",
-                  )}
-                  style={{ height: `${Math.max(4, (amount / peakDailySpend) * 100)}%` }}
-                />
-              </div>
-            ))}
-          </div>
-          <div className="mt-2 flex justify-between text-[10px] text-muted-foreground" aria-hidden>
-            <span>1</span>
-            <span>5</span>
-            <span>10</span>
-            <span>15</span>
-            <span>20</span>
-            <span>25</span>
-            <span>{daysInMonth}</span>
-          </div>
-        </Panel>
-
-        <Panel title="Recent transactions" className="lg:col-start-1">
-          {recentTransactions.length === 0 ? (
-            <p className="text-sm text-muted-foreground">Your recent entries will appear here.</p>
-          ) : (
-            <ul className="divide-y divide-border">
-              {recentTransactions.map((item) => (
-                <li
-                  key={`${item.type}-${item.id}`}
-                  className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 py-3 first:pt-0 last:pb-0"
-                >
-                  <span className="min-w-0">
-                    <span className="block truncate text-sm font-medium">{item.description}</span>
-                    <span className="block truncate text-xs text-muted-foreground">
-                      {dayLabel(item.date)}
-                      {item.note ? ` · ${item.note}` : ""}
-                    </span>
-                  </span>
-                  <span
-                    className={cn(
-                      "font-mono text-sm tabular-nums",
-                      item.type === "income" ? "text-income" : "text-expenses",
-                    )}
-                  >
-                    {item.type === "income" ? "+" : "−"}
-                    {money(item.amount)}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Panel>
-
-      <Panel
-        title={isCurrentMonth ? "Safe to spend today" : "Daily safe to spend"}
-        className="lg:col-start-2"
-        action={
-          <Link
-            to="/budgets"
-            search={{ m: month }}
-            className="text-xs text-primary underline-offset-4 hover:underline"
-          >
-            {daily.status === "no-budget" ? "Set budgets" : "Budgets"}
-          </Link>
-        }
-      >
-        {daily.status === "no-budget" ? (
-          <p className="text-sm text-muted-foreground">
-            No monthly category limits set yet. Add limits on Budgets to see your daily
-            safe-to-spend amount.
-          </p>
-        ) : daily.status === "past" ? (
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <p className="font-display text-xl font-medium text-muted-foreground">Month ended</p>
-            <p
-              className={cn(
-                "font-mono text-sm tabular-nums",
-                daily.remaining < 0 ? "text-destructive" : "text-muted-foreground",
-              )}
-              aria-label={ledger.privacyHidden ? "Amount hidden" : undefined}
-            >
-              {daily.remaining < 0
-                ? `Over budget by ${money(-daily.remaining)}`
-                : `${money(daily.remaining)} left unspent`}
-            </p>
-          </div>
-        ) : daily.status === "exhausted" ? (
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <p
-              className="font-mono text-2xl font-medium text-destructive tabular-nums"
-              data-testid="safe-to-spend"
-              aria-label={ledger.privacyHidden ? "Amount hidden" : undefined}
-            >
-              {money(0)}{" "}
-              <span className="font-sans text-sm font-normal text-muted-foreground">/ day</span>
-            </p>
-            <p className="text-xs text-destructive">
-              {daily.remaining < 0 ? `Over budget by ${money(-daily.remaining)}` : "Budget reached"}{" "}
-              · {daily.daysLeft} {daily.daysLeft === 1 ? "day" : "days"} left
-            </p>
-          </div>
-        ) : (
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <p
-              className="font-mono text-2xl font-medium text-primary tabular-nums"
-              data-testid="safe-to-spend"
-              aria-label={ledger.privacyHidden ? "Amount hidden" : undefined}
-            >
-              {money(daily.dailyAllowance)}{" "}
-              <span className="font-sans text-sm font-normal text-muted-foreground">/ day</span>
-            </p>
-            <p
-              className="text-xs text-muted-foreground"
-              aria-label={ledger.privacyHidden ? "Amount hidden" : undefined}
-            >
-              {money(daily.remaining)} left across {daily.daysLeft}{" "}
-              {daily.daysLeft === 1 ? "day" : "days"}
-            </p>
-          </div>
-        )}
-      </Panel>
-
-      <Panel
-        title="This month vs. last month"
-        className="lg:col-start-2"
-        action={
-          <span className="text-xs text-muted-foreground">
-            {monthLabel(month)} vs. {monthLabel(comparison.previousMonth)}
-          </span>
-        }
-      >
-        <ul className="divide-y divide-dashed divide-border">
-          {comparisonRows.map(({ label, data, higherIsGood }) => {
-            const favorable = higherIsGood ? data.delta > 0 : data.delta < 0;
-            const unfavorable = higherIsGood ? data.delta < 0 : data.delta > 0;
-            const toneClass = favorable
-              ? "text-primary"
-              : unfavorable
-                ? "text-destructive"
-                : "text-muted-foreground";
-            const badgeClass = favorable
-              ? "border-primary/30 bg-primary/10 text-primary"
-              : unfavorable
-                ? "border-destructive/30 bg-destructive/10 text-destructive"
-                : "border-border bg-muted/60 text-muted-foreground";
-
-            return (
-              <li
-                key={label}
-                className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-2.5 text-sm"
-              >
-                <div className="min-w-0">
-                  <p className="font-medium">{label}</p>
-                  <p
-                    className="truncate font-mono text-xs text-muted-foreground tabular-nums"
-                    aria-label={ledger.privacyHidden ? "Amount hidden" : undefined}
-                  >
-                    {money(data.current)} <span className="font-sans">vs.</span>{" "}
-                    {money(data.previous)}
-                  </p>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span
-                    className={cn("font-mono text-xs tabular-nums", toneClass)}
-                    aria-label={ledger.privacyHidden ? "Amount hidden" : undefined}
-                  >
-                    {formatSignedDelta(data.delta, money)}
-                  </span>
-                  <span
-                    className={cn(
-                      "rounded-full border px-2 py-0.5 font-mono text-[11px] font-medium tabular-nums",
-                      badgeClass,
-                    )}
-                  >
-                    {formatComparisonBadge(data)}
-                  </span>
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-      </Panel>
-
-      <Panel title="Need / Want / Savings">
-        {summary.spending === 0 ? (
-          <p className="text-sm text-muted-foreground">
-            No spending recorded for {monthLabel(month)} yet.
-          </p>
-        ) : (
-          <div className="space-y-4">
             <div
-              className="flex h-2 w-full overflow-hidden rounded-full bg-muted"
-              role="presentation"
-            >
-              {visibleTagRows
-                .filter((row) => row.amount > 0)
-                .map((row) => (
-                  <div
-                    key={row.tag}
-                    className="h-full transition-[width] duration-300"
-                    style={{
-                      width: `${Math.max(0, (row.amount / summary.spending) * 100)}%`,
-                      backgroundColor: TAG_META[row.tag].color,
-                    }}
-                  />
-                ))}
-            </div>
-            <ul className="divide-y divide-dashed divide-border">
-              {visibleTagRows.map((row) => (
-                <li
-                  key={row.tag}
-                  className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-2 text-sm"
-                >
-                  <span className="flex min-w-0 items-center gap-2">
-                    <span
-                      className="size-2.5 shrink-0 rounded-full"
-                      style={{ backgroundColor: TAG_META[row.tag].color }}
-                      aria-hidden
-                    />
-                    <span className="truncate">{TAG_META[row.tag].label}</span>
-                    <span className="shrink-0 text-xs text-muted-foreground">{row.percent}%</span>
-                  </span>
-                  <span
-                    className="font-mono tabular-nums"
-                    aria-label={ledger.privacyHidden ? "Amount hidden" : undefined}
-                  >
-                    {money(row.amount)}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-      </Panel>
-
-      <Panel title="Where the money went">
-        {slices.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
-            No spending recorded for {monthLabel(month)} yet.
-          </p>
-        ) : (
-          <div className="grid items-center gap-5 sm:grid-cols-[13rem_minmax(0,1fr)]">
-            <div
-              className="relative mx-auto h-52 w-52"
               role="img"
-              aria-label={`Spending by category for ${monthLabel(month)}`}
+              aria-label={`Daily spending trend for ${monthLabel(month)}`}
+              className="grid h-36 items-end gap-1"
+              style={{ gridTemplateColumns: `repeat(${daysInMonth}, minmax(0, 1fr))` }}
             >
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie
-                    data={slices}
-                    dataKey="value"
-                    nameKey="name"
-                    innerRadius={66}
-                    outerRadius={98}
-                    paddingAngle={slices.length > 1 ? 2 : 0}
-                    stroke="none"
-                    isAnimationActive={false}
+              {dailySpending.map(({ day, amount }) => (
+                <div
+                  key={day}
+                  className="group relative flex h-full items-end justify-center"
+                  title={`${monthLabel(month).split(" ")[0]} ${Number(day)}: ${money(amount)}`}
+                >
+                  <span
+                    className={cn(
+                      "w-full max-w-3 rounded-t-sm transition-colors group-hover:bg-primary",
+                      amount > 0 ? "bg-primary/75" : "bg-muted",
+                    )}
+                    style={{ height: `${Math.max(4, (amount / peakDailySpend) * 100)}%` }}
+                  />
+                </div>
+              ))}
+            </div>
+            <div
+              className="mt-2 flex justify-between text-[10px] text-muted-foreground"
+              aria-hidden
+            >
+              <span>1</span>
+              <span>5</span>
+              <span>10</span>
+              <span>15</span>
+              <span>20</span>
+              <span>25</span>
+              <span>{daysInMonth}</span>
+            </div>
+          </Panel>
+
+          <Panel title="Recent transactions">
+            {recentTransactions.length === 0 ? (
+              <p className="text-sm text-muted-foreground">Your recent entries will appear here.</p>
+            ) : (
+              <ul className="divide-y divide-border">
+                {recentTransactions.map((item) => (
+                  <li
+                    key={`${item.type}-${item.id}`}
+                    className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 py-3 first:pt-0 last:pb-0"
                   >
-                    {slices.map((s) => (
-                      <Cell key={s.id} fill={s.color} />
-                    ))}
-                  </Pie>
-                </PieChart>
-              </ResponsiveContainer>
-              <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-12 text-center">
-                <span className="text-[11px] tracking-widest text-muted-foreground uppercase">
-                  Spent
-                </span>
-                <span
-                  className="max-w-full truncate font-mono text-sm font-medium tabular-nums"
+                    <span className="min-w-0">
+                      <span className="block truncate text-sm font-medium">{item.description}</span>
+                      <span className="block truncate text-xs text-muted-foreground">
+                        {dayLabel(item.date)}
+                        {item.note ? ` · ${item.note}` : ""}
+                      </span>
+                    </span>
+                    <span
+                      className={cn(
+                        "font-mono text-sm tabular-nums",
+                        item.type === "income" ? "text-income" : "text-expenses",
+                      )}
+                    >
+                      {item.type === "income" ? "+" : "−"}
+                      {money(item.amount)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Panel>
+        </div>
+
+        <div className="space-y-4">
+          <Panel
+            title={isCurrentMonth ? "Safe to spend today" : "Daily safe to spend"}
+            action={
+              <Link
+                to="/budgets"
+                search={{ m: month }}
+                className="text-xs text-primary underline-offset-4 hover:underline"
+              >
+                {daily.status === "no-budget" ? "Set budgets" : "Budgets"}
+              </Link>
+            }
+          >
+            {daily.status === "no-budget" ? (
+              <p className="text-sm text-muted-foreground">
+                No monthly category limits set yet. Add limits on Budgets to see your daily
+                safe-to-spend amount.
+              </p>
+            ) : daily.status === "past" ? (
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <p className="font-display text-xl font-medium text-muted-foreground">
+                  Month ended
+                </p>
+                <p
+                  className={cn(
+                    "font-mono text-sm tabular-nums",
+                    daily.remaining < 0 ? "text-destructive" : "text-muted-foreground",
+                  )}
                   aria-label={ledger.privacyHidden ? "Amount hidden" : undefined}
                 >
-                  {money(summary.spending)}
-                </span>
+                  {daily.remaining < 0
+                    ? `Over budget by ${money(-daily.remaining)}`
+                    : `${money(daily.remaining)} left unspent`}
+                </p>
               </div>
-            </div>
-            <ul className="divide-y divide-dashed divide-border">
-              {slices.map((s) => (
-                <li
-                  key={s.id}
-                  className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-2 text-sm"
+            ) : daily.status === "exhausted" ? (
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <p
+                  className="font-mono text-2xl font-medium text-destructive tabular-nums"
+                  data-testid="safe-to-spend"
+                  aria-label={ledger.privacyHidden ? "Amount hidden" : undefined}
                 >
-                  <span className="flex min-w-0 items-center gap-2">
-                    <span
-                      className="size-2.5 shrink-0 rounded-full"
-                      style={{ backgroundColor: s.color }}
-                      aria-hidden
-                    />
-                    <span className="truncate">{s.name}</span>
-                    <span className="shrink-0 text-xs text-muted-foreground">
-                      {Math.round((s.value / summary.spending) * 100)}%
-                    </span>
-                  </span>
-                  <span
-                    className="font-mono tabular-nums"
-                    aria-label={ledger.privacyHidden ? "Amount hidden" : undefined}
-                  >
-                    {money(s.value)}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-      </Panel>
+                  {money(0)}{" "}
+                  <span className="font-sans text-sm font-normal text-muted-foreground">/ day</span>
+                </p>
+                <p className="text-xs text-destructive">
+                  {daily.remaining < 0
+                    ? `Over budget by ${money(-daily.remaining)}`
+                    : "Budget reached"}{" "}
+                  · {daily.daysLeft} {daily.daysLeft === 1 ? "day" : "days"} left
+                </p>
+              </div>
+            ) : (
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <p
+                  className="font-mono text-2xl font-medium text-primary tabular-nums"
+                  data-testid="safe-to-spend"
+                  aria-label={ledger.privacyHidden ? "Amount hidden" : undefined}
+                >
+                  {money(daily.dailyAllowance)}{" "}
+                  <span className="font-sans text-sm font-normal text-muted-foreground">/ day</span>
+                </p>
+                <p
+                  className="text-xs text-muted-foreground"
+                  aria-label={ledger.privacyHidden ? "Amount hidden" : undefined}
+                >
+                  {money(daily.remaining)} left across {daily.daysLeft}{" "}
+                  {daily.daysLeft === 1 ? "day" : "days"}
+                </p>
+              </div>
+            )}
+          </Panel>
 
-      <Panel
-        title="Budgets"
-        action={
-          <Link
-            to="/budgets"
-            search={{ m: month }}
-            className="text-xs text-primary underline-offset-4 hover:underline"
+          <Panel
+            title="This month vs. last month"
+            action={
+              <span className="text-xs text-muted-foreground">
+                {monthLabel(month)} vs. {monthLabel(comparison.previousMonth)}
+              </span>
+            }
           >
-            Manage
-          </Link>
-        }
-      >
-        {budgets.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
-            No monthly limits set yet. Set one per category on the Budgets screen to see how much is
-            left.
-          </p>
-        ) : (
-          <ul className="space-y-4">
-            {budgets.map((b) => (
-              <li key={b.category.id}>
-                <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 text-sm">
-                  <span className="flex min-w-0 flex-wrap items-center gap-2">
-                    <span className="truncate">{b.category.name}</span>
-                    <BudgetStatusBadge
-                      level={b.level}
-                      over={b.over}
-                      remaining={b.remaining}
-                      money={money}
-                    />
-                  </span>
-                  <span
-                    className="font-mono text-xs text-muted-foreground tabular-nums"
-                    aria-label={ledger.privacyHidden ? "Amount hidden" : undefined}
+            <ul className="divide-y divide-dashed divide-border">
+              {comparisonRows.map(({ label, data, higherIsGood }) => {
+                const favorable = higherIsGood ? data.delta > 0 : data.delta < 0;
+                const unfavorable = higherIsGood ? data.delta < 0 : data.delta > 0;
+                const toneClass = favorable
+                  ? "text-primary"
+                  : unfavorable
+                    ? "text-destructive"
+                    : "text-muted-foreground";
+                const badgeClass = favorable
+                  ? "border-primary/30 bg-primary/10 text-primary"
+                  : unfavorable
+                    ? "border-destructive/30 bg-destructive/10 text-destructive"
+                    : "border-border bg-muted/60 text-muted-foreground";
+
+                return (
+                  <li
+                    key={label}
+                    className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-2.5 text-sm"
                   >
-                    {money(b.spent)} / {money(b.limit)}
-                  </span>
+                    <div className="min-w-0">
+                      <p className="font-medium">{label}</p>
+                      <p
+                        className="truncate font-mono text-xs text-muted-foreground tabular-nums"
+                        aria-label={ledger.privacyHidden ? "Amount hidden" : undefined}
+                      >
+                        {money(data.current)} <span className="font-sans">vs.</span>{" "}
+                        {money(data.previous)}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={cn("font-mono text-xs tabular-nums", toneClass)}
+                        aria-label={ledger.privacyHidden ? "Amount hidden" : undefined}
+                      >
+                        {formatSignedDelta(data.delta, money)}
+                      </span>
+                      <span
+                        className={cn(
+                          "rounded-full border px-2 py-0.5 font-mono text-[11px] font-medium tabular-nums",
+                          badgeClass,
+                        )}
+                      >
+                        {formatComparisonBadge(data)}
+                      </span>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </Panel>
+        </div>
+      </div>
+
+      <div className="grid items-start gap-4 lg:grid-cols-2">
+        <div className="space-y-4">
+          <Panel title="Need / Want / Savings">
+            {summary.spending === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                No spending recorded for {monthLabel(month)} yet.
+              </p>
+            ) : (
+              <div className="space-y-4">
+                <div
+                  className="flex h-2 w-full overflow-hidden rounded-full bg-muted"
+                  role="presentation"
+                >
+                  {visibleTagRows
+                    .filter((row) => row.amount > 0)
+                    .map((row) => (
+                      <div
+                        key={row.tag}
+                        className="h-full transition-[width] duration-300"
+                        style={{
+                          width: `${Math.max(0, (row.amount / summary.spending) * 100)}%`,
+                          backgroundColor: TAG_META[row.tag].color,
+                        }}
+                      />
+                    ))}
                 </div>
-                <UsageBar percent={b.percentUsed} over={b.over} level={b.level} />
-              </li>
-            ))}
-          </ul>
-        )}
-      </Panel>
+                <ul className="divide-y divide-dashed divide-border">
+                  {visibleTagRows.map((row) => (
+                    <li
+                      key={row.tag}
+                      className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-2 text-sm"
+                    >
+                      <span className="flex min-w-0 items-center gap-2">
+                        <span
+                          className="size-2.5 shrink-0 rounded-full"
+                          style={{ backgroundColor: TAG_META[row.tag].color }}
+                          aria-hidden
+                        />
+                        <span className="truncate">{TAG_META[row.tag].label}</span>
+                        <span className="shrink-0 text-xs text-muted-foreground">
+                          {row.percent}%
+                        </span>
+                      </span>
+                      <span
+                        className="font-mono tabular-nums"
+                        aria-label={ledger.privacyHidden ? "Amount hidden" : undefined}
+                      >
+                        {money(row.amount)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </Panel>
+
+          <Panel title="Where the money went">
+            {slices.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                No spending recorded for {monthLabel(month)} yet.
+              </p>
+            ) : (
+              <div className="grid items-center gap-5 sm:grid-cols-[13rem_minmax(0,1fr)]">
+                <div
+                  className="relative mx-auto h-52 w-52"
+                  role="img"
+                  aria-label={`Spending by category for ${monthLabel(month)}`}
+                >
+                  <ResponsiveContainer width="100%" height="100%">
+                    <PieChart>
+                      <Pie
+                        data={slices}
+                        dataKey="value"
+                        nameKey="name"
+                        innerRadius={66}
+                        outerRadius={98}
+                        paddingAngle={slices.length > 1 ? 2 : 0}
+                        stroke="none"
+                        isAnimationActive={false}
+                      >
+                        {slices.map((s) => (
+                          <Cell key={s.id} fill={s.color} />
+                        ))}
+                      </Pie>
+                    </PieChart>
+                  </ResponsiveContainer>
+                  <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-12 text-center">
+                    <span className="text-[11px] tracking-widest text-muted-foreground uppercase">
+                      Spent
+                    </span>
+                    <span
+                      className="max-w-full truncate font-mono text-sm font-medium tabular-nums"
+                      aria-label={ledger.privacyHidden ? "Amount hidden" : undefined}
+                    >
+                      {money(summary.spending)}
+                    </span>
+                  </div>
+                </div>
+                <ul className="divide-y divide-dashed divide-border">
+                  {slices.map((s) => (
+                    <li
+                      key={s.id}
+                      className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-2 text-sm"
+                    >
+                      <span className="flex min-w-0 items-center gap-2">
+                        <span
+                          className="size-2.5 shrink-0 rounded-full"
+                          style={{ backgroundColor: s.color }}
+                          aria-hidden
+                        />
+                        <span className="truncate">{s.name}</span>
+                        <span className="shrink-0 text-xs text-muted-foreground">
+                          {Math.round((s.value / summary.spending) * 100)}%
+                        </span>
+                      </span>
+                      <span
+                        className="font-mono tabular-nums"
+                        aria-label={ledger.privacyHidden ? "Amount hidden" : undefined}
+                      >
+                        {money(s.value)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </Panel>
+        </div>
+
+        <div className="space-y-4">
+          <Panel
+            title="Budgets"
+            action={
+              <Link
+                to="/budgets"
+                search={{ m: month }}
+                className="text-xs text-primary underline-offset-4 hover:underline"
+              >
+                Manage
+              </Link>
+            }
+          >
+            {budgets.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                No monthly limits set yet. Set one per category on the Budgets screen to see how
+                much is left.
+              </p>
+            ) : (
+              <ul className="space-y-4">
+                {budgets.map((b) => (
+                  <li key={b.category.id}>
+                    <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 text-sm">
+                      <span className="flex min-w-0 flex-wrap items-center gap-2">
+                        <span className="truncate">{b.category.name}</span>
+                        <BudgetStatusBadge
+                          level={b.level}
+                          over={b.over}
+                          remaining={b.remaining}
+                          money={money}
+                        />
+                      </span>
+                      <span
+                        className="font-mono text-xs text-muted-foreground tabular-nums"
+                        aria-label={ledger.privacyHidden ? "Amount hidden" : undefined}
+                      >
+                        {money(b.spent)} / {money(b.limit)}
+                      </span>
+                    </div>
+                    <UsageBar percent={b.percentUsed} over={b.over} level={b.level} />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Panel>
+        </div>
       </div>
 
       {target ? (
