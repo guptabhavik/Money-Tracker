@@ -29,9 +29,9 @@ import { useLedger } from "@/lib/finance/store";
 import type { Holiday, HolidayType } from "@/lib/finance/types";
 
 const HOLIDAY_TYPES: Record<HolidayType, { label: string; color: string }> = {
-  office: { label: "Given by Office", color: "var(--chart-1)" },
-  wfh: { label: "Work from Home", color: "var(--chart-2)" },
-  personal: { label: "Holiday taken by me", color: "var(--primary)" },
+  office: { label: "Given by Office", color: "var(--holiday)" },
+  wfh: { label: "Work from Home", color: "var(--budget)" },
+  personal: { label: "Holiday taken by me", color: "var(--holiday-alt)" },
 };
 
 export const Route = createFileRoute("/holidays")({
@@ -47,7 +47,7 @@ function HolidaysPage() {
   const month = resolveMonth(m);
   return (
     <>
-      <PageHeader title="Holidays">
+      <PageHeader title="Holidays" titleClassName="text-holiday">
         <MonthSwitcher
           month={month}
           onChange={(next) => navigate({ to: ".", search: (prev) => ({ ...prev, m: next }) })}

@@ -37,7 +37,7 @@ function BudgetsPage() {
   const month = resolveMonth(m);
   return (
     <>
-      <PageHeader title="Budgets">
+      <PageHeader title="Budgets" titleClassName="text-budget">
         <MonthSwitcher
           month={month}
           onChange={(next) => navigate({ to: ".", search: (prev) => ({ ...prev, m: next }) })}
@@ -101,7 +101,7 @@ function BudgetsBody({ month }: { month: string }) {
                   ? "text-destructive"
                   : totalLevel === "warning"
                     ? "text-warning"
-                    : "text-primary"
+                    : "text-budget"
               }`}
               aria-label={ledger.privacyHidden ? "Amount hidden" : undefined}
             >

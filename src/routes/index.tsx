@@ -191,13 +191,11 @@ function OverviewBody({ month }: { month: string }) {
             Add an expense or salary to start tracking this month.
           </p>
           {ledger.expenses.length === 0 && ledger.income.length === 0 ? (
-            <Link
-              to="/more"
-              hash="backup"
-              className="mt-3 inline-flex text-sm font-medium text-primary underline-offset-4 hover:underline"
-            >
-              Import backup
-            </Link>
+            <Button asChild variant="secondary" className="mt-3 border border-border">
+              <Link to="/more" hash="backup">
+                Import backup
+              </Link>
+            </Button>
           ) : null}
         </Panel>
       ) : null}

@@ -63,10 +63,20 @@ export function MonthSwitcher({
   );
 }
 
-export function PageHeader({ title, children }: { title: string; children?: ReactNode }) {
+export function PageHeader({
+  title,
+  children,
+  titleClassName,
+}: {
+  title: string;
+  children?: ReactNode;
+  titleClassName?: string;
+}) {
   return (
     <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-      <h1 className="font-display text-3xl font-semibold tracking-tight">{title}</h1>
+      <h1 className={cn("font-display text-3xl font-semibold tracking-tight", titleClassName)}>
+        {title}
+      </h1>
       {children}
     </div>
   );
@@ -112,7 +122,7 @@ export function UsageBar({
       ? "bg-destructive"
       : level === "warning"
         ? "bg-warning"
-        : "bg-primary";
+        : "bg-budget";
   return (
     <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted" role="presentation">
       <div

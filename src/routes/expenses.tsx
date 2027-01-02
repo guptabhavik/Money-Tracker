@@ -54,7 +54,7 @@ function ExpensesPage() {
   const month = resolveMonth(m);
   return (
     <>
-      <PageHeader title="Expenses">
+      <PageHeader title="Expenses" titleClassName="text-expenses">
         <MonthSwitcher
           month={month}
           onChange={(next) => navigate({ to: ".", search: (prev) => ({ ...prev, m: next }) })}
@@ -157,7 +157,7 @@ function ExpensesBody({ month }: { month: string }) {
                 : `Spent in ${monthLabel(month)}`}
           </p>
           <p
-            className="mt-1 truncate font-mono text-2xl font-medium tabular-nums"
+            className="mt-1 truncate font-mono text-2xl font-medium text-expenses tabular-nums"
             data-testid="expenses-total"
             aria-label={ledger.privacyHidden ? "Amount hidden" : undefined}
           >

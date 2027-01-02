@@ -32,7 +32,7 @@ function IncomePage() {
   const month = resolveMonth(m);
   return (
     <>
-      <PageHeader title="Income">
+      <PageHeader title="Income" titleClassName="text-income">
         <MonthSwitcher
           month={month}
           onChange={(next) => navigate({ to: ".", search: (prev) => ({ ...prev, m: next }) })}
@@ -66,7 +66,7 @@ function IncomeBody({ month }: { month: string }) {
             Salary in {monthLabel(month)}
           </p>
           <p
-            className="mt-1 truncate font-mono text-2xl font-medium text-primary tabular-nums"
+            className="mt-1 truncate font-mono text-2xl font-medium text-income tabular-nums"
             data-testid="income-total"
             aria-label={ledger.privacyHidden ? "Amount hidden" : undefined}
           >
@@ -112,7 +112,7 @@ function IncomeBody({ month }: { month: string }) {
                     ) : null}
                   </span>
                   <span
-                    className="font-mono text-primary tabular-nums"
+                    className="font-mono text-income tabular-nums"
                     aria-label={ledger.privacyHidden ? "Amount hidden" : undefined}
                   >
                     {money(i.amount)}

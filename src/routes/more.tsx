@@ -68,7 +68,7 @@ export const Route = createFileRoute("/more")({
 function MorePage() {
   return (
     <>
-      <PageHeader title="More" />
+      <PageHeader title="More" titleClassName="text-muted-foreground" />
       <WhenReady>
         <div className="space-y-4">
           <CurrencyPanel />
