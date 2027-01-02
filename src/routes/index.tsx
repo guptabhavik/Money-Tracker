@@ -11,6 +11,7 @@ import {
   Panel,
   UsageBar,
   WhenReady,
+  dayLabel,
   monthLabel,
   resolveMonth,
   useMoney,
