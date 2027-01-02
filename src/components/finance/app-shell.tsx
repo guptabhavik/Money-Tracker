@@ -45,8 +45,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   useGlobalSearchShortcut(goToExpenses);
 
   return (
-    <div className="min-h-dvh md:grid md:grid-cols-[13.5rem_minmax(0,1fr)]">
-      <aside className="sticky top-0 hidden h-dvh flex-col border-r border-sidebar-border bg-sidebar px-4 py-6 md:flex">
+    <div className="min-h-dvh md:grid md:grid-cols-[14.5rem_minmax(0,1fr)]">
+      <aside className="sticky top-0 hidden h-dvh flex-col border-r border-sidebar-border bg-sidebar px-5 py-6 md:flex">
         <div className="flex items-center justify-between px-2">
           <Wordmark />
           <PrivacyToggle
@@ -82,7 +82,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             onToggle={() => void setPrivacyHidden(!privacyHidden)}
           />
         </header>
-        <main className="mx-auto w-full max-w-3xl px-4 pt-5 pb-28 md:px-8 md:pt-8 md:pb-12">
+        <main className="mx-auto w-full max-w-6xl px-4 pt-5 pb-28 md:px-8 md:pt-8 md:pb-12">
           {children}
         </main>
       </div>

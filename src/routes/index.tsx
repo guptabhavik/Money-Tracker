@@ -134,6 +134,43 @@ function OverviewBody({ month }: { month: string }) {
   const defaultDate = inMonth(today, month) ? today : `${month}-01`;
   const daily = safeToSpend(totalBudgetLimit, totalBudgetSpent, month, today);
   const isCurrentMonth = month === today.slice(0, 7);
+  const daysInMonth = new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0).getDate();
+  const spendingByDay = new Map<string, number>();
+  for (const expense of ledger.expenses) {
+    if (inMonth(expense.date, month)) {
+      spendingByDay.set(
+        expense.date,
+        (spendingByDay.get(expense.date) ?? 0) + expense.amount,
+      );
+    }
+  }
+  const dailySpending = Array.from({ length: daysInMonth }, (_, index) => {
+    const day = String(index + 1).padStart(2, "0");
+    const date = `${month}-${day}`;
+    return { day, amount: spendingByDay.get(date) ?? 0 };
+  });
+  const peakDailySpend = Math.max(1, ...dailySpending.map((day) => day.amount));
+  const recentTransactions = [
+    ...ledger.expenses.map((expense) => ({
+      id: expense.id,
+      date: expense.date,
+      amount: expense.amount,
+      description: known.get(expense.categoryId)?.name ?? "Uncategorised",
+      note: expense.note,
+      type: "expense" as const,
+    })),
+    ...ledger.income.map((income) => ({
+      id: income.id,
+      date: income.date,
+      amount: income.amount,
+      description: "Income",
+      note: income.note,
+      type: "income" as const,
+    })),
+  ]
+    .filter((item) => inMonth(item.date, month))
+    .sort((a, b) => b.date.localeCompare(a.date))
+    .slice(0, 5);
 
   const stats = [
     { label: "Income", value: summary.income, tone: "" },
@@ -155,7 +192,7 @@ function OverviewBody({ month }: { month: string }) {
     <div className="space-y-4">
       <div className="grid gap-3 sm:grid-cols-3">
         {stats.map((s) => (
-          <Panel key={s.label} className="p-4">
+          <Panel key={s.label} className="p-4 sm:p-5">
             <p className="text-xs font-medium tracking-[0.14em] text-muted-foreground uppercase">
               {s.label}
             </p>
@@ -165,6 +202,13 @@ function OverviewBody({ month }: { month: string }) {
               aria-label={ledger.privacyHidden ? "Amount hidden" : undefined}
             >
               {money(s.value)}
+            </p>
+            <p className="mt-2 text-xs text-muted-foreground">
+              {s.label === "Income"
+                ? `Earned in ${monthLabel(month)}`
+                : s.label === "Spending"
+                  ? `Spent in ${monthLabel(month)}`
+                  : "Income minus spending"}
             </p>
           </Panel>
         ))}
@@ -200,8 +244,82 @@ function OverviewBody({ month }: { month: string }) {
         </Panel>
       ) : null}
 
+      <div className="grid items-start gap-4 lg:grid-cols-2">
+        <Panel
+          title="Spending trend"
+          action={
+            <span className="text-xs text-muted-foreground">Daily · {monthLabel(month)}</span>
+          }
+          className="lg:col-start-1"
+        >
+          <div
+            role="img"
+            aria-label={`Daily spending trend for ${monthLabel(month)}`}
+            className="grid h-36 items-end gap-1"
+            style={{ gridTemplateColumns: `repeat(${daysInMonth}, minmax(0, 1fr))` }}
+          >
+            {dailySpending.map(({ day, amount }) => (
+              <div
+                key={day}
+                className="group relative flex h-full items-end justify-center"
+                title={`${monthLabel(month).split(" ")[0]} ${Number(day)}: ${money(amount)}`}
+              >
+                <span
+                  className={cn(
+                    "w-full max-w-3 rounded-t-sm transition-colors group-hover:bg-primary",
+                    amount > 0 ? "bg-primary/75" : "bg-muted",
+                  )}
+                  style={{ height: `${Math.max(4, (amount / peakDailySpend) * 100)}%` }}
+                />
+              </div>
+            ))}
+          </div>
+          <div className="mt-2 flex justify-between text-[10px] text-muted-foreground" aria-hidden>
+            <span>1</span>
+            <span>5</span>
+            <span>10</span>
+            <span>15</span>
+            <span>20</span>
+            <span>25</span>
+            <span>{daysInMonth}</span>
+          </div>
+        </Panel>
+
+        <Panel title="Recent transactions" className="lg:col-start-1">
+          {recentTransactions.length === 0 ? (
+            <p className="text-sm text-muted-foreground">Your recent entries will appear here.</p>
+          ) : (
+            <ul className="divide-y divide-border">
+              {recentTransactions.map((item) => (
+                <li
+                  key={`${item.type}-${item.id}`}
+                  className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 py-3 first:pt-0 last:pb-0"
+                >
+                  <span className="min-w-0">
+                    <span className="block truncate text-sm font-medium">{item.description}</span>
+                    <span className="block truncate text-xs text-muted-foreground">
+                      {dayLabel(item.date)}
+                      {item.note ? ` · ${item.note}` : ""}
+                    </span>
+                  </span>
+                  <span
+                    className={cn(
+                      "font-mono text-sm tabular-nums",
+                      item.type === "income" ? "text-income" : "text-expenses",
+                    )}
+                  >
+                    {item.type === "income" ? "+" : "−"}
+                    {money(item.amount)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Panel>
+
       <Panel
         title={isCurrentMonth ? "Safe to spend today" : "Daily safe to spend"}
+        className="lg:col-start-2"
         action={
           <Link
             to="/budgets"
@@ -270,6 +388,7 @@ function OverviewBody({ month }: { month: string }) {
 
       <Panel
         title="This month vs. last month"
+        className="lg:col-start-2"
         action={
           <span className="text-xs text-muted-foreground">
             {monthLabel(month)} vs. {monthLabel(comparison.previousMonth)}
@@ -496,6 +615,7 @@ function OverviewBody({ month }: { month: string }) {
           </ul>
         )}
       </Panel>
+      </div>
 
       {target ? (
         <EntryDialog target={target} defaultDate={defaultDate} onClose={() => setTarget(null)} />
