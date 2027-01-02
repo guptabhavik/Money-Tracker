@@ -1,6 +1,7 @@
 import { createFileRoute, useLocation } from "@tanstack/react-router";
-import { Plus, Search, SlidersHorizontal, X } from "lucide-react";
+import { CreditCard, Plus, Search, SlidersHorizontal, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Cell, Pie, PieChart, ResponsiveContainer } from "recharts";
 import { EntryDialog, type EntryTarget } from "@/components/finance/entry-dialog";
 import {
   Kbd,
@@ -36,7 +37,7 @@ import {
 } from "@/lib/finance/calc";
 import { expenseSearch, pageHead } from "@/lib/finance/search";
 import { useLedger } from "@/lib/finance/store";
-import { isExpenseTag, type Expense } from "@/lib/finance/types";
+import { isExpenseTag } from "@/lib/finance/types";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/expenses")({
@@ -79,6 +80,7 @@ function ExpensesBody({ month }: { month: string }) {
   const [q, setQ] = useState("");
   const [minDraft, setMinDraft] = useState("");
   const [maxDraft, setMaxDraft] = useState("");
+  const [sortOrder, setSortOrder] = useState<"newest" | "oldest" | "highest">("newest");
 
   const [filtersOpen, setFiltersOpen] = useState(Boolean(from || to));
 
@@ -116,8 +118,39 @@ function ExpensesBody({ month }: { month: string }) {
     MAX_AMOUNT,
   );
 
-  const days = new Map<string, Expense[]>();
-  for (const e of shown) days.set(e.date, [...(days.get(e.date) ?? []), e]);
+  const sortedShown = [...shown].sort((a, b) =>
+    sortOrder === "highest"
+      ? b.amount - a.amount || b.date.localeCompare(a.date)
+      : sortOrder === "oldest"
+        ? a.date.localeCompare(b.date)
+        : b.date.localeCompare(a.date),
+  );
+  const categorySpend = new Map<string, number>();
+  for (const expense of shown) {
+    categorySpend.set(
+      expense.categoryId,
+      (categorySpend.get(expense.categoryId) ?? 0) + expense.amount,
+    );
+  }
+  const categorySlices = [...categorySpend.entries()]
+    .map(([id, amount]) => ({
+      id,
+      amount,
+      name: categoryNames.get(id) ?? "Uncategorised",
+      color: ledger.categories.find((item) => item.id === id)?.color ?? "var(--muted-foreground)",
+    }))
+    .sort((a, b) => b.amount - a.amount);
+  const tagTotals = shown.reduce(
+    (totals, expense) => {
+      const tag = isExpenseTag(expense.tag) ? expense.tag : "untagged";
+      totals[tag] += expense.amount;
+      return totals;
+    },
+    { need: 0, want: 0, savings: 0, untagged: 0 },
+  );
+  const totalShown = sumAmounts(shown);
+  const averageSpend = shown.length > 0 ? totalShown / shown.length : 0;
+  const categoriesUsed = categorySpend.size;
 
   const today = isoOfDate(new Date());
   const defaultDate = inMonth(today, month) ? today : `${month}-01`;
@@ -146,38 +179,58 @@ function ExpensesBody({ month }: { month: string }) {
   }
 
   return (
-    <div className="space-y-4">
-      <Panel className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
-        <div className="min-w-0">
-          <p className="text-xs font-medium tracking-[0.14em] text-muted-foreground uppercase">
-            {usesDateRange
-              ? "Matching expenses · custom range"
-              : filtered
-                ? "Matching expenses"
-                : `Spent in ${monthLabel(month)}`}
-          </p>
-          <p
-            className="mt-1 truncate font-mono text-2xl font-medium text-expenses tabular-nums"
-            data-testid="expenses-total"
-            aria-label={ledger.privacyHidden ? "Amount hidden" : undefined}
-          >
-            {money(sumAmounts(shown))}
-          </p>
-        </div>
-        {shown.length > 0 ? (
-          <Button onClick={openNewExpense}>
-            <Plus /> Add expense
-            <Kbd className="ml-1 border-primary-foreground/25 bg-primary-foreground/15 text-primary-foreground">
-              n
-            </Kbd>
-          </Button>
-        ) : null}
-      </Panel>
+    <div className="space-y-5">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {[
+          {
+            label: "Total spent",
+            value: money(totalShown),
+            detail: usesDateRange ? "Filtered date range" : monthLabel(month),
+            tone: "text-expenses",
+          },
+          {
+            label: "Transactions",
+            value: String(shown.length),
+            detail: "Matching entries",
+            tone: "text-foreground",
+          },
+          {
+            label: "Average expense",
+            value: money(averageSpend),
+            detail: "Per transaction",
+            tone: "text-foreground",
+          },
+          {
+            label: "Categories",
+            value: String(categoriesUsed),
+            detail: "With expenses",
+            tone: "text-foreground",
+          },
+        ].map((stat) => (
+          <Panel key={stat.label} className="p-4">
+            <p className="text-xs font-medium tracking-wide text-muted-foreground">{stat.label}</p>
+            <p
+              className={cn("mt-2 truncate font-mono text-2xl font-semibold tabular-nums", stat.tone)}
+              data-testid={stat.label === "Total spent" ? "expenses-total" : undefined}
+              aria-label={
+                ledger.privacyHidden &&
+                stat.label !== "Transactions" &&
+                stat.label !== "Categories"
+                  ? "Amount hidden"
+                  : undefined
+              }
+            >
+              {stat.value}
+            </p>
+            <p className="mt-1 text-xs text-muted-foreground">{stat.detail}</p>
+          </Panel>
+        ))}
+      </div>
 
       <QuickPresets onSelect={(preset) => setTarget({ kind: "expense", preset })} />
 
       <div className="space-y-2.5">
-        <div className="grid gap-2 sm:grid-cols-[11rem_minmax(0,1fr)_auto]">
+        <div className="grid gap-2 sm:grid-cols-[minmax(9rem,0.8fr)_minmax(12rem,1.4fr)_minmax(9rem,0.8fr)_auto_auto]">
           <Select
             value={category}
             onValueChange={(value) =>
@@ -197,6 +250,20 @@ function ExpensesBody({ month }: { month: string }) {
                   {c.name}
                 </SelectItem>
               ))}
+            </SelectContent>
+          </Select>
+
+          <Select
+            value={sortOrder}
+            onValueChange={(value) => setSortOrder(value as typeof sortOrder)}
+          >
+            <SelectTrigger aria-label="Sort expenses">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="newest">Newest first</SelectItem>
+              <SelectItem value="oldest">Oldest first</SelectItem>
+              <SelectItem value="highest">Highest amount</SelectItem>
             </SelectContent>
           </Select>
 
@@ -238,6 +305,9 @@ function ExpensesBody({ month }: { month: string }) {
                 {extraCount}
               </span>
             ) : null}
+          </Button>
+          <Button onClick={openNewExpense}>
+            <Plus /> Add expense
           </Button>
         </div>
 
@@ -361,87 +431,203 @@ function ExpensesBody({ month }: { month: string }) {
         ) : null}
       </div>
 
-      {days.size === 0 ? (
-        <Panel>
-          <p className="text-sm text-muted-foreground">
-            {filterError
-              ? "Adjust your filters to see matching expenses."
-              : filtered
-                ? "No expenses match these filters."
-                : `No expenses recorded for ${monthLabel(month)} yet.`}
-          </p>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <Button onClick={openNewExpense}>
-                <Plus /> Add expense
-            </Button>
-            {filtered ? (
-                <Button type="button" variant="outline" onClick={clearFilters}>
-                  <X /> Clear filters
+      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.65fr)_minmax(17rem,1fr)]">
+        <div className="min-w-0">
+          {sortedShown.length === 0 ? (
+            <Panel>
+              <p className="text-sm text-muted-foreground">
+                {filterError
+                  ? "Adjust your filters to see matching expenses."
+                  : filtered
+                    ? "No expenses match these filters."
+                    : `No expenses recorded for ${monthLabel(month)} yet.`}
+              </p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <Button onClick={openNewExpense}>
+                  <Plus /> Add expense
                 </Button>
-            ) : null}
-          </div>
-        </Panel>
-      ) : (
-        [...days.entries()].map(([date, items]) => (
-          <Panel
-            key={date}
-            title={dayLabel(date)}
-            action={
-              <span
-                className="font-mono text-xs text-muted-foreground tabular-nums"
-                aria-label={ledger.privacyHidden ? "Amount hidden" : undefined}
-              >
-                {money(sumAmounts(items))}
-              </span>
-            }
-          >
-            <ul className="divide-y divide-dashed divide-border">
-              {items.map((e) => {
-                const c = known.get(e.categoryId);
-                return (
-                  <li key={e.id}>
-                    <button
-                      type="button"
-                      onClick={() => setTarget({ kind: "expense", entry: e })}
-                      aria-label={
-                        ledger.privacyHidden
-                          ? "Amount hidden"
-                          : `Edit ${c?.name ?? "Uncategorised"} expense of ${money(e.amount)}`
-                      }
-                      className="-mx-2 grid w-[calc(100%+1rem)] cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-md px-2 py-2.5 text-left text-sm transition-colors hover:bg-accent/50 focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-hidden"
+                {filtered ? (
+                  <Button type="button" variant="outline" onClick={clearFilters}>
+                    <X /> Clear filters
+                  </Button>
+                ) : null}
+              </div>
+            </Panel>
+          ) : (
+            <Panel
+              title="Expense log"
+              action={
+                <span className="text-xs text-muted-foreground">{shown.length} entries</span>
+              }
+              className="p-0"
+            >
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[36rem] text-left text-sm">
+                  <thead className="border-b border-border text-xs text-muted-foreground">
+                    <tr>
+                      <th scope="col" className="px-5 py-3 font-medium">
+                        Date
+                      </th>
+                      <th scope="col" className="px-3 py-3 font-medium">
+                        Category
+                      </th>
+                      <th scope="col" className="px-3 py-3 font-medium">
+                        Tag
+                      </th>
+                      <th scope="col" className="px-5 py-3 text-right font-medium">
+                        Amount
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {sortedShown.map((expense) => {
+                      const category = known.get(expense.categoryId);
+                      return (
+                        <tr key={expense.id} className="transition-colors hover:bg-accent/40">
+                          <td className="whitespace-nowrap px-5 py-3 text-xs text-muted-foreground">
+                            {dayLabel(expense.date)}
+                          </td>
+                          <td className="max-w-52 px-3 py-2">
+                            <button
+                              type="button"
+                              onClick={() => setTarget({ kind: "expense", entry: expense })}
+                              aria-label={
+                                ledger.privacyHidden
+                                  ? "Amount hidden"
+                                  : `Edit ${category?.name ?? "Uncategorised"} expense of ${money(expense.amount)}`
+                              }
+                              className="flex w-full min-w-0 items-center gap-2 rounded-sm text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden"
+                            >
+                              <span
+                                className="size-2.5 shrink-0 rounded-full"
+                                style={{
+                                  backgroundColor: category?.color ?? "var(--muted-foreground)",
+                                }}
+                                aria-hidden
+                              />
+                              <span className="min-w-0">
+                                <span className="block truncate font-medium">
+                                  {category?.name ?? "Uncategorised"}
+                                </span>
+                                {expense.note ? (
+                                  <span className="block truncate text-xs text-muted-foreground">
+                                    {expense.note}
+                                  </span>
+                                ) : null}
+                              </span>
+                            </button>
+                          </td>
+                          <td className="whitespace-nowrap px-3 py-3">
+                            {isExpenseTag(expense.tag) ? (
+                              <TagBadge tag={expense.tag} />
+                            ) : (
+                              <span className="text-xs text-muted-foreground">—</span>
+                            )}
+                          </td>
+                          <td
+                            className="whitespace-nowrap px-5 py-3 text-right font-mono font-medium tabular-nums"
+                            aria-label={ledger.privacyHidden ? "Amount hidden" : undefined}
+                          >
+                            {money(expense.amount)}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </Panel>
+          )}
+        </div>
+
+        <div className="space-y-4">
+          <Panel title="Spending by category">
+            {categorySlices.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                Category totals will appear when you add expenses.
+              </p>
+            ) : (
+              <div className="grid items-center gap-3 sm:grid-cols-[9rem_minmax(0,1fr)] xl:grid-cols-1 2xl:grid-cols-[9rem_minmax(0,1fr)]">
+                <div
+                  className="mx-auto h-36 w-36"
+                  role="img"
+                  aria-label={`Expenses by category for ${monthLabel(month)}`}
+                >
+                  <ResponsiveContainer width="100%" height="100%">
+                    <PieChart>
+                      <Pie
+                        data={categorySlices}
+                        dataKey="amount"
+                        nameKey="name"
+                        innerRadius={43}
+                        outerRadius={66}
+                        paddingAngle={2}
+                        stroke="none"
+                        isAnimationActive={false}
+                      >
+                        {categorySlices.map((slice) => (
+                          <Cell key={slice.id} fill={slice.color} />
+                        ))}
+                      </Pie>
+                    </PieChart>
+                  </ResponsiveContainer>
+                </div>
+                <ul className="space-y-2">
+                  {categorySlices.slice(0, 5).map((slice) => (
+                    <li
+                      key={slice.id}
+                      className="flex min-w-0 items-center justify-between gap-2 text-xs"
                     >
-                      <span className="flex min-w-0 items-center gap-2.5">
+                      <span className="flex min-w-0 items-center gap-2">
                         <span
-                          className="size-2.5 shrink-0 rounded-full"
-                          style={{ backgroundColor: c?.color ?? "var(--muted-foreground)" }}
+                          className="size-2 shrink-0 rounded-full"
+                          style={{ backgroundColor: slice.color }}
                           aria-hidden
                         />
-                        <span className="min-w-0">
-                          <span className="flex min-w-0 items-center gap-2">
-                            <span className="truncate">{c?.name ?? "Uncategorised"}</span>
-                            {isExpenseTag(e.tag) ? <TagBadge tag={e.tag} /> : null}
-                          </span>
-                          {e.note ? (
-                            <span className="block truncate text-xs text-muted-foreground">
-                              {e.note}
-                            </span>
-                          ) : null}
-                        </span>
+                        <span className="truncate">{slice.name}</span>
                       </span>
-                      <span
-                        className="font-mono tabular-nums"
-                        aria-label={ledger.privacyHidden ? "Amount hidden" : undefined}
-                      >
-                        {money(e.amount)}
-                      </span>
-                    </button>
-                  </li>
-                );
-              })}
+                      <span className="shrink-0 font-mono tabular-nums">{money(slice.amount)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </Panel>
+
+          <Panel title="Spending tags">
+            <ul className="space-y-3">
+              {(["need", "want", "savings", "untagged"] as const).map((tag) => (
+                <li key={tag}>
+                  <div className="mb-1 flex justify-between gap-2 text-xs">
+                    <span className="capitalize text-muted-foreground">
+                      {tag === "untagged" ? "Untagged" : tag}
+                    </span>
+                    <span className="font-mono tabular-nums">{money(tagTotals[tag])}</span>
+                  </div>
+                  <div className="h-1.5 overflow-hidden rounded-full bg-muted">
+                    <div
+                      className="h-full rounded-full bg-primary"
+                      style={{
+                        width: `${totalShown > 0 ? (tagTotals[tag] / totalShown) * 100 : 0}%`,
+                      }}
+                    />
+                  </div>
+                </li>
+              ))}
             </ul>
           </Panel>
-        ))
-      )}
+
+          <Panel title="Payment methods">
+            <div className="flex items-start gap-3">
+              <CreditCard className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
+              <p className="text-sm leading-relaxed text-muted-foreground">
+                Payment methods aren&apos;t collected, so your expense details stay focused on the
+                information you track.
+              </p>
+            </div>
+          </Panel>
+        </div>
+      </div>
 
       {target ? (
         <EntryDialog target={target} defaultDate={defaultDate} onClose={() => setTarget(null)} />
