@@ -1,7 +1,17 @@
 import { z } from "zod";
-import { isISODate } from "./calc";
+import { fromCents, isISODate, toCents } from "./calc";
 import { isCurrencyCode } from "./money";
-import { EXPENSE_TAGS, type Budget, type Category, type Expense, type Income, type LedgerData, type QuickPreset } from "./types";
+import {
+  EXPENSE_TAGS,
+  type Budget,
+  type Category,
+  type Expense,
+  type Holiday,
+  type HolidayType,
+  type Income,
+  type LedgerData,
+  type QuickPreset,
+} from "./types";
 
 export const MAX_AMOUNT = 1_000_000_000_000;
 export const MAX_NOTE = 200;
@@ -16,10 +26,21 @@ const BACKUP_APP = "ledger-tracker";
 
 const SAFE_HEX_COLOR = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
 const SAFE_OKLCH_COLOR =
-  /^oklch\(\s*\d+(?:\.\d+)?%?\s+\d+(?:\.\d+)?\s+\d+(?:\.\d+)?(?:\s*\/\s*\d+(?:\.\d+)?%?)?\s*\)$/;
+  /^oklch\(\s*(\d+(?:\.\d+)?)(%)?\s+(\d+(?:\.\d+)?)\s+(\d+(?:\.\d+)?)(?:\s*\/\s*(\d+(?:\.\d+)?)(%)?)?\s*\)$/;
 
 export function isSafeCategoryColor(value: string): boolean {
-  return value.length <= 60 && (SAFE_HEX_COLOR.test(value) || SAFE_OKLCH_COLOR.test(value));
+  if (value.length > 60 || SAFE_HEX_COLOR.test(value))
+    return value.length <= 60 && SAFE_HEX_COLOR.test(value);
+  const match = SAFE_OKLCH_COLOR.exec(value);
+  if (!match) return false;
+  const lightness = Number(match[1]);
+  const chroma = Number(match[3]);
+  const alpha = match[5] === undefined ? 1 : Number(match[5]);
+  return (
+    (match[2] ? lightness <= 100 : lightness <= 1) &&
+    chroma >= 0 &&
+    (match[6] ? alpha <= 100 : alpha <= 1)
+  );
 }
 
 const id = z.string().trim().min(1).max(100);
@@ -40,12 +61,27 @@ const backupSchema = z.object({
   app: z.literal(BACKUP_APP),
   version: z.literal(1),
   currency: z.string().refine(isCurrencyCode),
-  categories: z.array(z.object({ id, name: z.string().trim().min(1).max(MAX_NAME), color })).max(MAX_CATEGORIES),
+  categories: z
+    .array(z.object({ id, name: z.string().trim().min(1).max(MAX_NAME), color }))
+    .max(MAX_CATEGORIES),
   expenses: z
-    .array(z.object({ id, amount, date, categoryId: id, note, tag: z.enum(EXPENSE_TAGS).optional() }))
+    .array(
+      z.object({ id, amount, date, categoryId: id, note, tag: z.enum(EXPENSE_TAGS).optional() }),
+    )
     .max(MAX_ENTRIES),
   income: z.array(z.object({ id, amount, date, note })).max(MAX_ENTRIES),
   budgets: z.array(z.object({ categoryId: id, limit: amount })).max(MAX_CATEGORIES),
+  holidays: z
+    .array(
+      z.object({
+        id,
+        date,
+        type: z.enum(["office", "wfh", "personal"] satisfies readonly HolidayType[]),
+        note: z.string().max(MAX_NOTE).optional(),
+      }),
+    )
+    .max(MAX_ENTRIES)
+    .optional(),
   presets: z.array(presetSchema).max(MAX_PRESETS).optional(),
 });
 
@@ -74,7 +110,7 @@ export function serializeBackup(
       const out: QuickPreset = {
         id: p.id,
         label: p.label.trim().slice(0, MAX_PRESET_LABEL),
-        amount: Math.round(p.amount * 100) / 100,
+        amount: fromCents(toCents(p.amount)),
         categoryId: p.categoryId,
       };
       const trimmedNote = p.note?.trim().slice(0, MAX_NOTE);
@@ -85,9 +121,7 @@ export function serializeBackup(
   return JSON.stringify(payload, null, 2);
 }
 
-export type ParsedBackup =
-  | { ok: true; data: LedgerData; presets?: QuickPreset[] }
-  | { ok: false };
+export type ParsedBackup = { ok: true; data: LedgerData; presets?: QuickPreset[] } | { ok: false };
 
 /** Validates an uploaded JSON backup strictly; rejects malformed entries, unsafe colors, or duplicate IDs. */
 export function parseBackup(text: string): ParsedBackup {
@@ -99,14 +133,18 @@ export function parseBackup(text: string): ParsedBackup {
   }
   const parsed = backupSchema.safeParse(raw);
   if (!parsed.success) return { ok: false };
-  const { currency, categories, expenses, income, budgets, presets } = parsed.data;
+  const { currency, categories, expenses, income, budgets, presets, holidays } = parsed.data;
 
   if (
-    !hasUniqueIds(categories.map((c) => c.id)) ||
-    !hasUniqueIds(expenses.map((e) => e.id)) ||
-    !hasUniqueIds(income.map((i) => i.id)) ||
+    !hasUniqueIds([
+      ...categories.map((c) => c.id),
+      ...expenses.map((e) => e.id),
+      ...income.map((i) => i.id),
+      ...(holidays ?? []).map((h) => h.id),
+      ...(presets ?? []).map((p) => p.id),
+    ]) ||
     !hasUniqueIds(budgets.map((b) => b.categoryId)) ||
-    (presets && !hasUniqueIds(presets.map((p) => p.id)))
+    !hasUniqueIds((holidays ?? []).map((h) => h.date))
   ) {
     return { ok: false };
   }
@@ -114,7 +152,7 @@ export function parseBackup(text: string): ParsedBackup {
   const cleanExpenses: Expense[] = expenses.map((e) => {
     const out: Expense = {
       id: e.id,
-      amount: Math.round(e.amount * 100) / 100,
+      amount: fromCents(toCents(e.amount)),
       date: e.date,
       categoryId: e.categoryId,
       note: e.note,
@@ -125,14 +163,20 @@ export function parseBackup(text: string): ParsedBackup {
 
   const cleanIncome: Income[] = income.map((i) => ({
     id: i.id,
-    amount: Math.round(i.amount * 100) / 100,
+    amount: fromCents(toCents(i.amount)),
     date: i.date,
     note: i.note,
   }));
 
   const cleanBudgets: Budget[] = budgets.map((b) => ({
     categoryId: b.categoryId,
-    limit: Math.round(b.limit * 100) / 100,
+    limit: fromCents(toCents(b.limit)),
+  }));
+  const cleanHolidays: Holiday[] | undefined = holidays?.map((holiday) => ({
+    id: holiday.id,
+    date: holiday.date,
+    type: holiday.type,
+    ...(holiday.note === undefined ? {} : { note: holiday.note }),
   }));
 
   const result: { ok: true; data: LedgerData; presets?: QuickPreset[] } = {
@@ -143,6 +187,7 @@ export function parseBackup(text: string): ParsedBackup {
       expenses: cleanExpenses,
       income: cleanIncome,
       budgets: cleanBudgets,
+      ...(cleanHolidays === undefined ? {} : { holidays: cleanHolidays }),
     },
   };
 
@@ -151,7 +196,7 @@ export function parseBackup(text: string): ParsedBackup {
       const out: QuickPreset = {
         id: p.id,
         label: p.label,
-        amount: Math.round(p.amount * 100) / 100,
+        amount: fromCents(toCents(p.amount)),
         categoryId: p.categoryId,
       };
       if (p.note) out.note = p.note;
@@ -167,6 +212,7 @@ export interface MergePlan {
   newExpenses: Expense[];
   newIncome: Income[];
   newBudgets: Budget[];
+  newHolidays: Holiday[];
   mergedPresets?: QuickPreset[];
   counts: {
     addedCategories: number;
@@ -178,16 +224,26 @@ export interface MergePlan {
   };
 }
 
-function expenseSignature(dateVal: string, amountVal: number, categoryId: string, noteVal: string): string {
-  return `${dateVal}|${Math.round(amountVal * 100)}|${categoryId}|${noteVal.trim().toLowerCase()}`;
+function expenseSignature(
+  dateVal: string,
+  amountVal: number,
+  categoryId: string,
+  noteVal: string,
+): string {
+  return `${dateVal}|${toCents(amountVal)}|${categoryId}|${noteVal.trim()}`;
 }
 
 function incomeSignature(dateVal: string, amountVal: number, noteVal: string): string {
-  return `${dateVal}|${Math.round(amountVal * 100)}|${noteVal.trim().toLowerCase()}`;
+  return `${dateVal}|${toCents(amountVal)}|${noteVal.trim()}`;
 }
 
-function presetSignature(label: string, amountVal: number, categoryId: string, noteVal: string | undefined): string {
-  return `${label.trim().toLowerCase()}|${Math.round(amountVal * 100)}|${categoryId}|${(noteVal ?? "").trim().toLowerCase()}`;
+function presetSignature(
+  label: string,
+  amountVal: number,
+  categoryId: string,
+  noteVal: string | undefined,
+): string {
+  return `${label.trim().toLowerCase()}|${toCents(amountVal)}|${categoryId}|${(noteVal ?? "").trim().toLowerCase()}`;
 }
 
 /** Computes a duplicate-skipping merge plan without mutating the current dataset. */
@@ -199,7 +255,9 @@ export function planLedgerMerge(
 ): MergePlan {
   const categoryIdMap = new Map<string, string>();
   const existingCatIds = new Set(current.categories.map((c) => c.id));
-  const existingCatNames = new Map(current.categories.map((c) => [c.name.trim().toLowerCase(), c.id]));
+  const existingCatNames = new Map(
+    current.categories.map((c) => [c.name.trim().toLowerCase(), c.id]),
+  );
   const newCategories: Category[] = [];
 
   for (const cat of incoming.categories) {
@@ -222,7 +280,9 @@ export function planLedgerMerge(
   let duplicatesSkipped = 0;
 
   const expenseIds = new Set(current.expenses.map((e) => e.id));
-  const expenseKeys = new Set(current.expenses.map((e) => expenseSignature(e.date, e.amount, e.categoryId, e.note)));
+  const expenseKeys = new Set(
+    current.expenses.map((e) => expenseSignature(e.date, e.amount, e.categoryId, e.note)),
+  );
   const newExpenses: Expense[] = [];
 
   for (const exp of incoming.expenses) {
@@ -269,12 +329,27 @@ export function planLedgerMerge(
     existingBudgetIds.add(mappedCategoryId);
   }
 
+  const existingHolidayIds = new Set((current.holidays ?? []).map((holiday) => holiday.id));
+  const existingHolidayDates = new Set((current.holidays ?? []).map((holiday) => holiday.date));
+  const newHolidays: Holiday[] = [];
+  for (const holiday of incoming.holidays ?? []) {
+    if (existingHolidayIds.has(holiday.id) || existingHolidayDates.has(holiday.date)) {
+      duplicatesSkipped += 1;
+      continue;
+    }
+    newHolidays.push(holiday);
+    existingHolidayIds.add(holiday.id);
+    existingHolidayDates.add(holiday.date);
+  }
+
   let addedPresets = 0;
   let mergedPresets: QuickPreset[] | undefined;
   if (incomingPresets && incomingPresets.length > 0) {
     const nextPresets = [...currentPresets];
     const presetIds = new Set(currentPresets.map((p) => p.id));
-    const presetKeys = new Set(currentPresets.map((p) => presetSignature(p.label, p.amount, p.categoryId, p.note)));
+    const presetKeys = new Set(
+      currentPresets.map((p) => presetSignature(p.label, p.amount, p.categoryId, p.note)),
+    );
     for (const preset of incomingPresets) {
       if (nextPresets.length >= MAX_PRESETS) break;
       const mappedCategoryId = categoryIdMap.get(preset.categoryId) ?? preset.categoryId;
@@ -300,6 +375,7 @@ export function planLedgerMerge(
     newExpenses,
     newIncome,
     newBudgets,
+    newHolidays,
     counts: {
       addedCategories: newCategories.length,
       addedExpenses: newExpenses.length,

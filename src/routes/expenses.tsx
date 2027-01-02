@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useLocation } from "@tanstack/react-router";
 import { Plus, Search, SlidersHorizontal, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { EntryDialog, type EntryTarget } from "@/components/finance/entry-dialog";
@@ -19,14 +19,19 @@ import { registerSearchFocuser, useNewEntryShortcut } from "@/components/finance
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { MAX_AMOUNT, MAX_NOTE } from "@/lib/finance/backup";
 import {
   countExtraExpenseFilters,
   filterExpenses,
   inMonth,
   isoOfDate,
-  parseNonNegativeAmount,
   sumAmounts,
 } from "@/lib/finance/calc";
 import { expenseSearch, pageHead } from "@/lib/finance/search";
@@ -36,7 +41,8 @@ import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/expenses")({
   validateSearch: expenseSearch,
-  head: () => pageHead("Expenses — Ledger", "Add, edit and search your spending by day, month and category."),
+  head: () =>
+    pageHead("Expenses — Ledger", "Add, edit and search your spending by day, month and category."),
   component: ExpensesPage,
 });
 
@@ -49,7 +55,10 @@ function ExpensesPage() {
   return (
     <>
       <PageHeader title="Expenses">
-        <MonthSwitcher month={month} onChange={(next) => navigate({ to: ".", search: (prev) => ({ ...prev, m: next }) })} />
+        <MonthSwitcher
+          month={month}
+          onChange={(next) => navigate({ to: ".", search: (prev) => ({ ...prev, m: next }) })}
+        />
       </PageHeader>
       <WhenReady>
         <ExpensesBody month={month} />
@@ -59,26 +68,29 @@ function ExpensesPage() {
 }
 
 function ExpensesBody({ month }: { month: string }) {
-  const { cat, q, from, to, min, max } = Route.useSearch();
+  const { cat, from, to } = Route.useSearch();
   const navigate = Route.useNavigate();
+  const searchStr = useLocation({ select: (location) => location.searchStr });
   const ledger = useLedger();
   const money = useMoney();
   const [target, setTarget] = useState<EntryTarget | null>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
-  const [minDraft, setMinDraft] = useState(min ?? "");
-  const [maxDraft, setMaxDraft] = useState(max ?? "");
+  const [q, setQ] = useState("");
+  const [minDraft, setMinDraft] = useState("");
+  const [maxDraft, setMaxDraft] = useState("");
 
-  const initialExtraCount = countExtraExpenseFilters({ from, to, min, max });
-  const [filtersOpen, setFiltersOpen] = useState(initialExtraCount > 0);
-
-  useEffect(() => {
-    setMinDraft(min ?? "");
-  }, [min]);
+  const [filtersOpen, setFiltersOpen] = useState(Boolean(from || to));
 
   useEffect(() => {
-    setMaxDraft(max ?? "");
-  }, [max]);
+    const params = new URLSearchParams(searchStr);
+    if (!["q", "min", "max"].some((key) => params.has(key))) return;
+    void navigate({
+      to: ".",
+      replace: true,
+      search: (prev) => ({ m: prev.m, cat: prev.cat, from: prev.from, to: prev.to }),
+    });
+  }, [navigate, searchStr]);
 
   useEffect(() => {
     return registerSearchFocuser(() => searchInputRef.current?.focus());
@@ -92,7 +104,11 @@ function ExpensesBody({ month }: { month: string }) {
   const category = cat && known.has(cat) ? cat : ALL;
 
   const extraCount = countExtraExpenseFilters({ from, to, min: minDraft, max: maxDraft });
-  const { items: shown, error: filterError, usesDateRange } = filterExpenses(
+  const {
+    items: shown,
+    error: filterError,
+    usesDateRange,
+  } = filterExpenses(
     ledger.expenses,
     categoryNames,
     month,
@@ -108,26 +124,24 @@ function ExpensesBody({ month }: { month: string }) {
   const hasQuery = Boolean((q ?? "").trim());
   const filtered = category !== ALL || hasQuery || extraCount > 0;
 
-  function updateAmountParam(key: "min" | "max", raw: string) {
+  function updateAmountFilter(key: "min" | "max", raw: string) {
     if (key === "min") setMinDraft(raw);
     else setMaxDraft(raw);
-    const trimmed = raw.trim();
-    if (!trimmed) {
-      void navigate({ to: ".", replace: true, search: (prev) => ({ ...prev, [key]: undefined }) });
-      return;
-    }
-    if (parseNonNegativeAmount(trimmed, MAX_AMOUNT) !== null) {
-      void navigate({ to: ".", replace: true, search: (prev) => ({ ...prev, [key]: trimmed }) });
-    }
   }
 
   function clearFilters() {
+    setQ("");
     setMinDraft("");
     setMaxDraft("");
     void navigate({
       to: ".",
       replace: true,
-      search: (prev) => ({ m: prev.m, cat: undefined, q: undefined, from: undefined, to: undefined, min: undefined, max: undefined }),
+      search: (prev) => ({
+        m: prev.m,
+        cat: undefined,
+        from: undefined,
+        to: undefined,
+      }),
     });
   }
 
@@ -142,14 +156,22 @@ function ExpensesBody({ month }: { month: string }) {
                 ? "Matching expenses"
                 : `Spent in ${monthLabel(month)}`}
           </p>
-          <p className="mt-1 truncate font-mono text-2xl font-medium tabular-nums" data-testid="expenses-total">
+          <p
+            className="mt-1 truncate font-mono text-2xl font-medium tabular-nums"
+            data-testid="expenses-total"
+            aria-label={ledger.privacyHidden ? "Amount hidden" : undefined}
+          >
             {money(sumAmounts(shown))}
           </p>
         </div>
-        <Button onClick={openNewExpense}>
-          <Plus /> Add expense
-          <Kbd className="ml-1 border-primary-foreground/25 bg-primary-foreground/15 text-primary-foreground">n</Kbd>
-        </Button>
+        {shown.length > 0 ? (
+          <Button onClick={openNewExpense}>
+            <Plus /> Add expense
+            <Kbd className="ml-1 border-primary-foreground/25 bg-primary-foreground/15 text-primary-foreground">
+              n
+            </Kbd>
+          </Button>
+        ) : null}
       </Panel>
 
       <QuickPresets onSelect={(preset) => setTarget({ kind: "expense", preset })} />
@@ -159,7 +181,10 @@ function ExpensesBody({ month }: { month: string }) {
           <Select
             value={category}
             onValueChange={(value) =>
-              navigate({ to: ".", search: (prev) => ({ ...prev, cat: value === ALL ? undefined : value }) })
+              navigate({
+                to: ".",
+                search: (prev) => ({ ...prev, cat: value === ALL ? undefined : value }),
+              })
             }
           >
             <SelectTrigger aria-label="Filter by category">
@@ -189,15 +214,13 @@ function ExpensesBody({ month }: { month: string }) {
               placeholder="Search notes or categories"
               className={cn("pl-9", !q && "sm:pr-10")}
               value={q ?? ""}
-              onChange={(e) =>
-                navigate({
-                  to: ".",
-                  replace: true,
-                  search: (prev) => ({ ...prev, q: e.target.value.slice(0, MAX_NOTE) || undefined }),
-                })
-              }
+              onChange={(e) => setQ(e.target.value.slice(0, MAX_NOTE))}
             />
-            {!q ? <Kbd className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2">/</Kbd> : null}
+            {!q ? (
+              <Kbd className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2">
+                /
+              </Kbd>
+            ) : null}
           </div>
 
           <Button
@@ -220,7 +243,11 @@ function ExpensesBody({ month }: { month: string }) {
 
         {filtersOpen ? (
           <Panel className="space-y-3 p-3.5 sm:p-4">
-            <div id="expense-extra-filters" aria-label="Additional filters" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div
+              id="expense-extra-filters"
+              aria-label="Additional filters"
+              className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4"
+            >
               <div className="space-y-1.5">
                 <Label htmlFor="filter-from" className="text-xs text-muted-foreground">
                   From date
@@ -268,7 +295,7 @@ function ExpensesBody({ month }: { month: string }) {
                   placeholder="0"
                   className="font-mono"
                   value={minDraft}
-                  onChange={(e) => updateAmountParam("min", e.target.value)}
+                  onChange={(e) => updateAmountFilter("min", e.target.value)}
                 />
               </div>
               <div className="space-y-1.5">
@@ -284,7 +311,7 @@ function ExpensesBody({ month }: { month: string }) {
                   placeholder="Any"
                   className="font-mono"
                   value={maxDraft}
-                  onChange={(e) => updateAmountParam("max", e.target.value)}
+                  onChange={(e) => updateAmountFilter("max", e.target.value)}
                 />
               </div>
             </div>
@@ -295,7 +322,13 @@ function ExpensesBody({ month }: { month: string }) {
                   : "Set From or To to search across all months."}
               </span>
               {filtered ? (
-                <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={clearFilters}>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 px-2 text-xs"
+                  onClick={clearFilters}
+                >
                   <X className="size-3.5" /> Clear filters
                 </Button>
               ) : null}
@@ -303,15 +336,26 @@ function ExpensesBody({ month }: { month: string }) {
           </Panel>
         ) : filtered ? (
           <div className="flex flex-wrap items-center justify-between gap-2 px-0.5 text-xs text-muted-foreground">
-            <span>{usesDateRange ? "Custom date range searches across all months." : "Filters active."}</span>
-            <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={clearFilters}>
+            <span>
+              {usesDateRange ? "Custom date range searches across all months." : "Filters active."}
+            </span>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-7 px-2 text-xs"
+              onClick={clearFilters}
+            >
               <X className="size-3.5" /> Clear filters
             </Button>
           </div>
         ) : null}
 
         {filterError ? (
-          <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+          <p
+            role="alert"
+            className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive"
+          >
             {filterError}
           </p>
         ) : null}
@@ -326,10 +370,31 @@ function ExpensesBody({ month }: { month: string }) {
                 ? "No expenses match these filters."
                 : `No expenses recorded for ${monthLabel(month)} yet.`}
           </p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Button onClick={openNewExpense}>
+                <Plus /> Add expense
+            </Button>
+            {filtered ? (
+                <Button type="button" variant="outline" onClick={clearFilters}>
+                  <X /> Clear filters
+                </Button>
+            ) : null}
+          </div>
         </Panel>
       ) : (
         [...days.entries()].map(([date, items]) => (
-          <Panel key={date} title={dayLabel(date)} action={<span className="font-mono text-xs text-muted-foreground tabular-nums">{money(sumAmounts(items))}</span>}>
+          <Panel
+            key={date}
+            title={dayLabel(date)}
+            action={
+              <span
+                className="font-mono text-xs text-muted-foreground tabular-nums"
+                aria-label={ledger.privacyHidden ? "Amount hidden" : undefined}
+              >
+                {money(sumAmounts(items))}
+              </span>
+            }
+          >
             <ul className="divide-y divide-dashed divide-border">
               {items.map((e) => {
                 const c = known.get(e.categoryId);
@@ -338,20 +403,37 @@ function ExpensesBody({ month }: { month: string }) {
                     <button
                       type="button"
                       onClick={() => setTarget({ kind: "expense", entry: e })}
-                      aria-label={`Edit ${c?.name ?? "Uncategorised"} expense of ${money(e.amount)}`}
+                      aria-label={
+                        ledger.privacyHidden
+                          ? "Amount hidden"
+                          : `Edit ${c?.name ?? "Uncategorised"} expense of ${money(e.amount)}`
+                      }
                       className="-mx-2 grid w-[calc(100%+1rem)] cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-md px-2 py-2.5 text-left text-sm transition-colors hover:bg-accent/50 focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-hidden"
                     >
                       <span className="flex min-w-0 items-center gap-2.5">
-                        <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: c?.color ?? "var(--muted-foreground)" }} aria-hidden />
+                        <span
+                          className="size-2.5 shrink-0 rounded-full"
+                          style={{ backgroundColor: c?.color ?? "var(--muted-foreground)" }}
+                          aria-hidden
+                        />
                         <span className="min-w-0">
                           <span className="flex min-w-0 items-center gap-2">
                             <span className="truncate">{c?.name ?? "Uncategorised"}</span>
                             {isExpenseTag(e.tag) ? <TagBadge tag={e.tag} /> : null}
                           </span>
-                          {e.note ? <span className="block truncate text-xs text-muted-foreground">{e.note}</span> : null}
+                          {e.note ? (
+                            <span className="block truncate text-xs text-muted-foreground">
+                              {e.note}
+                            </span>
+                          ) : null}
                         </span>
                       </span>
-                      <span className="font-mono tabular-nums">{money(e.amount)}</span>
+                      <span
+                        className="font-mono tabular-nums"
+                        aria-label={ledger.privacyHidden ? "Amount hidden" : undefined}
+                      >
+                        {money(e.amount)}
+                      </span>
                     </button>
                   </li>
                 );
@@ -361,7 +443,9 @@ function ExpensesBody({ month }: { month: string }) {
         ))
       )}
 
-      {target ? <EntryDialog target={target} defaultDate={defaultDate} onClose={() => setTarget(null)} /> : null}
+      {target ? (
+        <EntryDialog target={target} defaultDate={defaultDate} onClose={() => setTarget(null)} />
+      ) : null}
     </div>
   );
 }

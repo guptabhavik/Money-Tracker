@@ -55,7 +55,10 @@ function Overview() {
   return (
     <>
       <PageHeader title="Overview">
-        <MonthSwitcher month={month} onChange={(next) => navigate({ to: ".", search: (prev) => ({ ...prev, m: next }) })} />
+        <MonthSwitcher
+          month={month}
+          onChange={(next) => navigate({ to: ".", search: (prev) => ({ ...prev, m: next }) })}
+        />
       </PageHeader>
       <WhenReady>
         <OverviewBody month={month} />
@@ -72,6 +75,7 @@ const TAG_META: Record<TagBucket, { label: string; color: string }> = {
 };
 
 function formatSignedDelta(delta: number, money: (amount: number) => string): string {
+  if (money(0) === "••••") return "••••";
   if (delta > 0) return `+${money(delta)}`;
   if (delta < 0) return `-${money(-delta)}`;
   return money(0);
@@ -112,7 +116,13 @@ function OverviewBody({ month }: { month: string }) {
       const category = known.get(b.categoryId);
       if (!category) return null;
       const spent = byCategory.get(b.categoryId) ?? 0;
-      return { category, limit: b.limit, spent, level: budgetLevel(b.limit, spent), ...budgetStatus(b.limit, spent) };
+      return {
+        category,
+        limit: b.limit,
+        spent,
+        level: budgetLevel(b.limit, spent),
+        ...budgetStatus(b.limit, spent),
+      };
     })
     .filter((b) => b !== null)
     .sort((a, b) => b.percentUsed - a.percentUsed);
@@ -128,7 +138,11 @@ function OverviewBody({ month }: { month: string }) {
   const stats = [
     { label: "Income", value: summary.income, tone: "" },
     { label: "Spending", value: summary.spending, tone: "" },
-    { label: "Savings", value: summary.savings, tone: summary.savings < 0 ? "text-destructive" : "text-primary" },
+    {
+      label: "Savings",
+      value: summary.savings,
+      tone: summary.savings < 0 ? "text-destructive" : "text-primary",
+    },
   ];
 
   const comparisonRows = [
@@ -142,8 +156,14 @@ function OverviewBody({ month }: { month: string }) {
       <div className="grid gap-3 sm:grid-cols-3">
         {stats.map((s) => (
           <Panel key={s.label} className="p-4">
-            <p className="text-xs font-medium tracking-[0.14em] text-muted-foreground uppercase">{s.label}</p>
-            <p className={cn("mt-2 truncate font-mono text-2xl font-medium tabular-nums", s.tone)} data-testid={`stat-${s.label.toLowerCase()}`}>
+            <p className="text-xs font-medium tracking-[0.14em] text-muted-foreground uppercase">
+              {s.label}
+            </p>
+            <p
+              className={cn("mt-2 truncate font-mono text-2xl font-medium tabular-nums", s.tone)}
+              data-testid={`stat-${s.label.toLowerCase()}`}
+              aria-label={ledger.privacyHidden ? "Amount hidden" : undefined}
+            >
               {money(s.value)}
             </p>
           </Panel>
@@ -154,7 +174,9 @@ function OverviewBody({ month }: { month: string }) {
         <div className="flex flex-wrap gap-2">
           <Button onClick={openNewExpense}>
             <Plus /> Add expense
-            <Kbd className="ml-1 border-primary-foreground/25 bg-primary-foreground/15 text-primary-foreground">n</Kbd>
+            <Kbd className="ml-1 border-primary-foreground/25 bg-primary-foreground/15 text-primary-foreground">
+              n
+            </Kbd>
           </Button>
           <Button variant="outline" onClick={() => setTarget({ kind: "income" })}>
             <Plus /> Add salary
@@ -163,43 +185,86 @@ function OverviewBody({ month }: { month: string }) {
         <QuickPresets onSelect={(preset) => setTarget({ kind: "expense", preset })} />
       </div>
 
+      {summary.income === 0 && summary.spending === 0 ? (
+        <Panel title={`No entries for ${monthLabel(month)} yet`}>
+          <p className="text-sm text-muted-foreground">
+            Add an expense or salary to start tracking this month.
+          </p>
+          {ledger.expenses.length === 0 && ledger.income.length === 0 ? (
+            <Link
+              to="/more"
+              hash="backup"
+              className="mt-3 inline-flex text-sm font-medium text-primary underline-offset-4 hover:underline"
+            >
+              Import backup
+            </Link>
+          ) : null}
+        </Panel>
+      ) : null}
+
       <Panel
         title={isCurrentMonth ? "Safe to spend today" : "Daily safe to spend"}
         action={
-          <Link to="/budgets" search={{ m: month }} className="text-xs text-primary underline-offset-4 hover:underline">
+          <Link
+            to="/budgets"
+            search={{ m: month }}
+            className="text-xs text-primary underline-offset-4 hover:underline"
+          >
             {daily.status === "no-budget" ? "Set budgets" : "Budgets"}
           </Link>
         }
       >
         {daily.status === "no-budget" ? (
           <p className="text-sm text-muted-foreground">
-            No monthly category limits set yet. Add limits on Budgets to see your daily safe-to-spend amount.
+            No monthly category limits set yet. Add limits on Budgets to see your daily
+            safe-to-spend amount.
           </p>
         ) : daily.status === "past" ? (
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <p className="font-display text-xl font-medium text-muted-foreground">Month ended</p>
-            <p className={cn("font-mono text-sm tabular-nums", daily.remaining < 0 ? "text-destructive" : "text-muted-foreground")}>
-              {daily.remaining < 0 ? `Over budget by ${money(-daily.remaining)}` : `${money(daily.remaining)} left unspent`}
+            <p
+              className={cn(
+                "font-mono text-sm tabular-nums",
+                daily.remaining < 0 ? "text-destructive" : "text-muted-foreground",
+              )}
+              aria-label={ledger.privacyHidden ? "Amount hidden" : undefined}
+            >
+              {daily.remaining < 0
+                ? `Over budget by ${money(-daily.remaining)}`
+                : `${money(daily.remaining)} left unspent`}
             </p>
           </div>
         ) : daily.status === "exhausted" ? (
           <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <p className="font-mono text-2xl font-medium text-destructive tabular-nums" data-testid="safe-to-spend">
-              {money(0)} <span className="font-sans text-sm font-normal text-muted-foreground">/ day</span>
+            <p
+              className="font-mono text-2xl font-medium text-destructive tabular-nums"
+              data-testid="safe-to-spend"
+              aria-label={ledger.privacyHidden ? "Amount hidden" : undefined}
+            >
+              {money(0)}{" "}
+              <span className="font-sans text-sm font-normal text-muted-foreground">/ day</span>
             </p>
             <p className="text-xs text-destructive">
-              {daily.remaining < 0 ? `Over budget by ${money(-daily.remaining)}` : "Budget reached"} · {daily.daysLeft}{" "}
-              {daily.daysLeft === 1 ? "day" : "days"} left
+              {daily.remaining < 0 ? `Over budget by ${money(-daily.remaining)}` : "Budget reached"}{" "}
+              · {daily.daysLeft} {daily.daysLeft === 1 ? "day" : "days"} left
             </p>
           </div>
         ) : (
           <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <p className="font-mono text-2xl font-medium text-primary tabular-nums" data-testid="safe-to-spend">
+            <p
+              className="font-mono text-2xl font-medium text-primary tabular-nums"
+              data-testid="safe-to-spend"
+              aria-label={ledger.privacyHidden ? "Amount hidden" : undefined}
+            >
               {money(daily.dailyAllowance)}{" "}
               <span className="font-sans text-sm font-normal text-muted-foreground">/ day</span>
             </p>
-            <p className="text-xs text-muted-foreground">
-              {money(daily.remaining)} left across {daily.daysLeft} {daily.daysLeft === 1 ? "day" : "days"}
+            <p
+              className="text-xs text-muted-foreground"
+              aria-label={ledger.privacyHidden ? "Amount hidden" : undefined}
+            >
+              {money(daily.remaining)} left across {daily.daysLeft}{" "}
+              {daily.daysLeft === 1 ? "day" : "days"}
             </p>
           </div>
         )}
@@ -229,18 +294,33 @@ function OverviewBody({ month }: { month: string }) {
                 : "border-border bg-muted/60 text-muted-foreground";
 
             return (
-              <li key={label} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-2.5 text-sm">
+              <li
+                key={label}
+                className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-2.5 text-sm"
+              >
                 <div className="min-w-0">
                   <p className="font-medium">{label}</p>
-                  <p className="truncate font-mono text-xs text-muted-foreground tabular-nums">
-                    {money(data.current)} <span className="font-sans">vs.</span> {money(data.previous)}
+                  <p
+                    className="truncate font-mono text-xs text-muted-foreground tabular-nums"
+                    aria-label={ledger.privacyHidden ? "Amount hidden" : undefined}
+                  >
+                    {money(data.current)} <span className="font-sans">vs.</span>{" "}
+                    {money(data.previous)}
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
-                  <span className={cn("font-mono text-xs tabular-nums", toneClass)}>
+                  <span
+                    className={cn("font-mono text-xs tabular-nums", toneClass)}
+                    aria-label={ledger.privacyHidden ? "Amount hidden" : undefined}
+                  >
                     {formatSignedDelta(data.delta, money)}
                   </span>
-                  <span className={cn("rounded-full border px-2 py-0.5 font-mono text-[11px] font-medium tabular-nums", badgeClass)}>
+                  <span
+                    className={cn(
+                      "rounded-full border px-2 py-0.5 font-mono text-[11px] font-medium tabular-nums",
+                      badgeClass,
+                    )}
+                  >
                     {formatComparisonBadge(data)}
                   </span>
                 </div>
@@ -252,10 +332,15 @@ function OverviewBody({ month }: { month: string }) {
 
       <Panel title="Need / Want / Savings">
         {summary.spending === 0 ? (
-          <p className="text-sm text-muted-foreground">No spending recorded for {monthLabel(month)} yet.</p>
+          <p className="text-sm text-muted-foreground">
+            No spending recorded for {monthLabel(month)} yet.
+          </p>
         ) : (
           <div className="space-y-4">
-            <div className="flex h-2 w-full overflow-hidden rounded-full bg-muted" role="presentation">
+            <div
+              className="flex h-2 w-full overflow-hidden rounded-full bg-muted"
+              role="presentation"
+            >
               {visibleTagRows
                 .filter((row) => row.amount > 0)
                 .map((row) => (
@@ -271,7 +356,10 @@ function OverviewBody({ month }: { month: string }) {
             </div>
             <ul className="divide-y divide-dashed divide-border">
               {visibleTagRows.map((row) => (
-                <li key={row.tag} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-2 text-sm">
+                <li
+                  key={row.tag}
+                  className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-2 text-sm"
+                >
                   <span className="flex min-w-0 items-center gap-2">
                     <span
                       className="size-2.5 shrink-0 rounded-full"
@@ -281,7 +369,12 @@ function OverviewBody({ month }: { month: string }) {
                     <span className="truncate">{TAG_META[row.tag].label}</span>
                     <span className="shrink-0 text-xs text-muted-foreground">{row.percent}%</span>
                   </span>
-                  <span className="font-mono tabular-nums">{money(row.amount)}</span>
+                  <span
+                    className="font-mono tabular-nums"
+                    aria-label={ledger.privacyHidden ? "Amount hidden" : undefined}
+                  >
+                    {money(row.amount)}
+                  </span>
                 </li>
               ))}
             </ul>
@@ -291,13 +384,28 @@ function OverviewBody({ month }: { month: string }) {
 
       <Panel title="Where the money went">
         {slices.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No spending recorded for {monthLabel(month)} yet.</p>
+          <p className="text-sm text-muted-foreground">
+            No spending recorded for {monthLabel(month)} yet.
+          </p>
         ) : (
           <div className="grid items-center gap-5 sm:grid-cols-[13rem_minmax(0,1fr)]">
-            <div className="relative mx-auto h-52 w-52" role="img" aria-label={`Spending by category for ${monthLabel(month)}`}>
+            <div
+              className="relative mx-auto h-52 w-52"
+              role="img"
+              aria-label={`Spending by category for ${monthLabel(month)}`}
+            >
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
-                  <Pie data={slices} dataKey="value" nameKey="name" innerRadius={66} outerRadius={98} paddingAngle={slices.length > 1 ? 2 : 0} stroke="none" isAnimationActive={false}>
+                  <Pie
+                    data={slices}
+                    dataKey="value"
+                    nameKey="name"
+                    innerRadius={66}
+                    outerRadius={98}
+                    paddingAngle={slices.length > 1 ? 2 : 0}
+                    stroke="none"
+                    isAnimationActive={false}
+                  >
                     {slices.map((s) => (
                       <Cell key={s.id} fill={s.color} />
                     ))}
@@ -305,21 +413,40 @@ function OverviewBody({ month }: { month: string }) {
                 </PieChart>
               </ResponsiveContainer>
               <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-12 text-center">
-                <span className="text-[11px] tracking-widest text-muted-foreground uppercase">Spent</span>
-                <span className="max-w-full truncate font-mono text-sm font-medium tabular-nums">{money(summary.spending)}</span>
+                <span className="text-[11px] tracking-widest text-muted-foreground uppercase">
+                  Spent
+                </span>
+                <span
+                  className="max-w-full truncate font-mono text-sm font-medium tabular-nums"
+                  aria-label={ledger.privacyHidden ? "Amount hidden" : undefined}
+                >
+                  {money(summary.spending)}
+                </span>
               </div>
             </div>
             <ul className="divide-y divide-dashed divide-border">
               {slices.map((s) => (
-                <li key={s.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-2 text-sm">
+                <li
+                  key={s.id}
+                  className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-2 text-sm"
+                >
                   <span className="flex min-w-0 items-center gap-2">
-                    <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: s.color }} aria-hidden />
+                    <span
+                      className="size-2.5 shrink-0 rounded-full"
+                      style={{ backgroundColor: s.color }}
+                      aria-hidden
+                    />
                     <span className="truncate">{s.name}</span>
                     <span className="shrink-0 text-xs text-muted-foreground">
                       {Math.round((s.value / summary.spending) * 100)}%
                     </span>
                   </span>
-                  <span className="font-mono tabular-nums">{money(s.value)}</span>
+                  <span
+                    className="font-mono tabular-nums"
+                    aria-label={ledger.privacyHidden ? "Amount hidden" : undefined}
+                  >
+                    {money(s.value)}
+                  </span>
                 </li>
               ))}
             </ul>
@@ -330,14 +457,19 @@ function OverviewBody({ month }: { month: string }) {
       <Panel
         title="Budgets"
         action={
-          <Link to="/budgets" search={{ m: month }} className="text-xs text-primary underline-offset-4 hover:underline">
+          <Link
+            to="/budgets"
+            search={{ m: month }}
+            className="text-xs text-primary underline-offset-4 hover:underline"
+          >
             Manage
           </Link>
         }
       >
         {budgets.length === 0 ? (
           <p className="text-sm text-muted-foreground">
-            No monthly limits set yet. Set one per category on the Budgets screen to see how much is left.
+            No monthly limits set yet. Set one per category on the Budgets screen to see how much is
+            left.
           </p>
         ) : (
           <ul className="space-y-4">
@@ -346,9 +478,17 @@ function OverviewBody({ month }: { month: string }) {
                 <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 text-sm">
                   <span className="flex min-w-0 flex-wrap items-center gap-2">
                     <span className="truncate">{b.category.name}</span>
-                    <BudgetStatusBadge level={b.level} over={b.over} remaining={b.remaining} money={money} />
+                    <BudgetStatusBadge
+                      level={b.level}
+                      over={b.over}
+                      remaining={b.remaining}
+                      money={money}
+                    />
                   </span>
-                  <span className="font-mono text-xs text-muted-foreground tabular-nums">
+                  <span
+                    className="font-mono text-xs text-muted-foreground tabular-nums"
+                    aria-label={ledger.privacyHidden ? "Amount hidden" : undefined}
+                  >
                     {money(b.spent)} / {money(b.limit)}
                   </span>
                 </div>
@@ -359,7 +499,9 @@ function OverviewBody({ month }: { month: string }) {
         )}
       </Panel>
 
-      {target ? <EntryDialog target={target} defaultDate={defaultDate} onClose={() => setTarget(null)} /> : null}
+      {target ? (
+        <EntryDialog target={target} defaultDate={defaultDate} onClose={() => setTarget(null)} />
+      ) : null}
     </div>
   );
 }

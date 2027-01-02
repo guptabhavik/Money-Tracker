@@ -48,12 +48,22 @@ export interface QuickPreset {
   note?: string;
 }
 
+export type HolidayType = "office" | "wfh" | "personal";
+
+export interface Holiday {
+  id: string;
+  date: string;
+  type: HolidayType;
+  note?: string;
+}
+
 export interface LedgerData {
   currency: string;
   categories: Category[];
   expenses: Expense[];
   income: Income[];
   budgets: Budget[];
+  holidays?: Holiday[];
 }
 
 export const CATEGORY_COLORS = [

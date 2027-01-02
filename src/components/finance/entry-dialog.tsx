@@ -106,11 +106,12 @@ export function EntryDialog({ target, defaultDate, onClose }: Props) {
             <Label htmlFor="entry-amount">Amount</Label>
             <Input
               id="entry-amount"
-              type="number"
+              type={ledger.privacyHidden ? "password" : "number"}
               inputMode="decimal"
               min="0"
               step="0.01"
               placeholder="0"
+              aria-label={ledger.privacyHidden ? "Amount hidden" : undefined}
               autoFocus={!entry}
               value={amount}
               onChange={(e) => setAmount(e.target.value)}

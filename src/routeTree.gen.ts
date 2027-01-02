@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as BudgetsRouteImport } from './routes/budgets'
 import { Route as ExpensesRouteImport } from './routes/expenses'
+import { Route as HolidaysRouteImport } from './routes/holidays'
 import { Route as IncomeRouteImport } from './routes/income'
 import { Route as MoreRouteImport } from './routes/more'
 
@@ -30,6 +31,11 @@ const ExpensesRoute = ExpensesRouteImport.update({
   path: '/expenses',
   getParentRoute: () => rootRouteImport,
 } as any)
+const HolidaysRoute = HolidaysRouteImport.update({
+  id: '/holidays',
+  path: '/holidays',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const IncomeRoute = IncomeRouteImport.update({
   id: '/income',
   path: '/income',
@@ -45,6 +51,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/budgets': typeof BudgetsRoute
   '/expenses': typeof ExpensesRoute
+  '/holidays': typeof HolidaysRoute
   '/income': typeof IncomeRoute
   '/more': typeof MoreRoute
 }
@@ -52,6 +59,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/budgets': typeof BudgetsRoute
   '/expenses': typeof ExpensesRoute
+  '/holidays': typeof HolidaysRoute
   '/income': typeof IncomeRoute
   '/more': typeof MoreRoute
 }
@@ -60,21 +68,30 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/budgets': typeof BudgetsRoute
   '/expenses': typeof ExpensesRoute
+  '/holidays': typeof HolidaysRoute
   '/income': typeof IncomeRoute
   '/more': typeof MoreRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/budgets' | '/expenses' | '/income' | '/more'
+  fullPaths: '/' | '/budgets' | '/expenses' | '/holidays' | '/income' | '/more'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/budgets' | '/expenses' | '/income' | '/more'
-  id: '__root__' | '/' | '/budgets' | '/expenses' | '/income' | '/more'
+  to: '/' | '/budgets' | '/expenses' | '/holidays' | '/income' | '/more'
+  id:
+    | '__root__'
+    | '/'
+    | '/budgets'
+    | '/expenses'
+    | '/holidays'
+    | '/income'
+    | '/more'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   BudgetsRoute: typeof BudgetsRoute
   ExpensesRoute: typeof ExpensesRoute
+  HolidaysRoute: typeof HolidaysRoute
   IncomeRoute: typeof IncomeRoute
   MoreRoute: typeof MoreRoute
 }
@@ -102,6 +119,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ExpensesRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/holidays': {
+      id: '/holidays'
+      path: '/holidays'
+      fullPath: '/holidays'
+      preLoaderRoute: typeof HolidaysRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/income': {
       id: '/income'
       path: '/income'
@@ -123,6 +147,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   BudgetsRoute: BudgetsRoute,
   ExpensesRoute: ExpensesRoute,
+  HolidaysRoute: HolidaysRoute,
   IncomeRoute: IncomeRoute,
   MoreRoute: MoreRoute,
 }

@@ -19,26 +19,44 @@ export function monthLabel(month: string): string {
 }
 
 export function dayLabel(date: string): string {
-  return new Intl.DateTimeFormat("en-IN", { weekday: "short", day: "numeric", month: "short" }).format(
-    new Date(`${date}T00:00:00`),
-  );
+  return new Intl.DateTimeFormat("en-IN", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+  }).format(new Date(`${date}T00:00:00`));
 }
 
 export function useMoney(): (amount: number) => string {
-  const { currency } = useLedger();
-  return (amount) => formatMoney(amount, currency);
+  const { currency, privacyHidden } = useLedger();
+  return (amount) => (privacyHidden ? "••••" : formatMoney(amount, currency));
 }
 
-export function MonthSwitcher({ month, onChange }: { month: string; onChange: (month: string) => void }) {
+export function MonthSwitcher({
+  month,
+  onChange,
+}: {
+  month: string;
+  onChange: (month: string) => void;
+}) {
   return (
     <div className="flex items-center gap-1">
-      <Button variant="outline" size="icon-sm" aria-label="Previous month" onClick={() => onChange(shiftMonth(month, -1))}>
+      <Button
+        variant="outline"
+        size="icon-sm"
+        aria-label="Previous month"
+        onClick={() => onChange(shiftMonth(month, -1))}
+      >
         <ChevronLeft />
       </Button>
       <span className="min-w-32 text-center text-sm font-medium" aria-live="polite">
         {monthLabel(month)}
       </span>
-      <Button variant="outline" size="icon-sm" aria-label="Next month" onClick={() => onChange(shiftMonth(month, 1))}>
+      <Button
+        variant="outline"
+        size="icon-sm"
+        aria-label="Next month"
+        onClick={() => onChange(shiftMonth(month, 1))}
+      >
         <ChevronRight />
       </Button>
     </div>
@@ -54,12 +72,24 @@ export function PageHeader({ title, children }: { title: string; children?: Reac
   );
 }
 
-export function Panel({ title, action, children, className }: { title?: string; action?: ReactNode; children: ReactNode; className?: string }) {
+export function Panel({
+  title,
+  action,
+  children,
+  className,
+}: {
+  title?: string;
+  action?: ReactNode;
+  children: ReactNode;
+  className?: string;
+}) {
   return (
     <section className={cn("rounded-lg border border-border bg-card p-4 sm:p-5", className)}>
       {title ? (
         <div className="mb-4 flex items-center justify-between gap-3">
-          <h2 className="text-xs font-medium tracking-[0.14em] text-muted-foreground uppercase">{title}</h2>
+          <h2 className="text-xs font-medium tracking-[0.14em] text-muted-foreground uppercase">
+            {title}
+          </h2>
           {action}
         </div>
       ) : null}
@@ -68,8 +98,21 @@ export function Panel({ title, action, children, className }: { title?: string; 
   );
 }
 
-export function UsageBar({ percent, over, level }: { percent: number; over: boolean; level: BudgetLevel }) {
-  const tone = level === "limit" || over ? "bg-destructive" : level === "warning" ? "bg-warning" : "bg-primary";
+export function UsageBar({
+  percent,
+  over,
+  level,
+}: {
+  percent: number;
+  over: boolean;
+  level: BudgetLevel;
+}) {
+  const tone =
+    level === "limit" || over
+      ? "bg-destructive"
+      : level === "warning"
+        ? "bg-warning"
+        : "bg-primary";
   return (
     <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted" role="presentation">
       <div
@@ -91,10 +134,12 @@ export function BudgetStatusBadge({
   remaining: number;
   money: (amount: number) => string;
 }) {
+  const amountHidden = money(0) === "••••";
   if (over) {
     return (
       <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-destructive/30 bg-destructive/10 px-2 py-0.5 text-[11px] font-medium text-destructive">
-        <AlertTriangle className="size-3" aria-hidden /> Over by {money(-remaining)}
+        <AlertTriangle className="size-3" aria-hidden /> Over by{" "}
+        <span aria-label={amountHidden ? "Amount hidden" : undefined}>{money(-remaining)}</span>
       </span>
     );
   }
@@ -155,7 +200,8 @@ export function WhenReady({ children }: { children: ReactNode }) {
       <Panel>
         <p className="font-medium">This browser is not letting the tracker save on this device.</p>
         <p className="mt-2 text-sm text-muted-foreground">
-          Private or incognito windows often block it. Open the tracker in a normal window and try again.
+          Private or incognito windows often block it. Open the tracker in a normal window and try
+          again.
         </p>
       </Panel>
     );

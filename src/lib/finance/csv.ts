@@ -1,5 +1,5 @@
 import { MAX_AMOUNT, MAX_NAME, MAX_NOTE } from "./backup";
-import { inRange, isISODate, parsePositiveAmount } from "./calc";
+import { inRange, isISODate, parsePositiveAmount, toCents } from "./calc";
 import {
   CATEGORY_COLORS,
   EXPENSE_TAG_LABELS,
@@ -13,17 +13,25 @@ import {
 export const MAX_CSV_BYTES = 10_000_000;
 export const MAX_CSV_ROWS = 50_000;
 
-const FORMULA_PREFIX = /^(?:[=+\-@\t\r]|\s+[=+\-@])/;
-const ESCAPED_FORMULA_PREFIX = /^'(?:[=+\-@\t\r]|\s+[=+\-@])/;
+const FORMULA_PREFIX = /^(?:[=+\-@\\\t\r]|\s+[=+\-@\\\t\r])/;
+const ESCAPED_FORMULA_PREFIX = /^'(?:[=+\-@\\\t\r]|\s+[=+\-@\\\t\r])/;
+const LITERAL_APOSTROPHE_FORMULA_PREFIX = /^'+(?=(?:[=+\-@\\\t\r]|\s+[=+\-@\\\t\r]))/;
+const ESCAPED_LITERAL_APOSTROPHE_PREFIX = /^''+(?:[=+\-@\\\t\r]|\s+[=+\-@\\\t\r])/;
 
 function cell(value: string | number): string {
   let text = String(value);
   // Spreadsheet apps run cells that start with these (or whitespace followed by them) as formulas.
-  if (typeof value === "string" && FORMULA_PREFIX.test(text)) text = `'${text}`;
+  if (
+    typeof value === "string" &&
+    (FORMULA_PREFIX.test(text) || LITERAL_APOSTROPHE_FORMULA_PREFIX.test(text))
+  ) {
+    text = `'${text}`;
+  }
   return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 function unescapeFormulaCell(value: string): string {
+  if (ESCAPED_LITERAL_APOSTROPHE_PREFIX.test(value)) return value.slice(1);
   return ESCAPED_FORMULA_PREFIX.test(value) ? value.slice(1) : value;
 }
 
@@ -48,7 +56,14 @@ export function entriesToCsv(
       })),
     ...income
       .filter((i) => inRange(i.date, from, to))
-      .map((i) => ({ type: "Income", date: i.date, category: "Salary", amount: i.amount, note: i.note, tag: "" })),
+      .map((i) => ({
+        type: "Income",
+        date: i.date,
+        category: "Salary",
+        amount: i.amount,
+        note: i.note,
+        tag: "",
+      })),
   ].sort((a, b) => a.date.localeCompare(b.date));
   const lines = [
     "Type,Date,Category,Amount,Note,Tag",
@@ -58,7 +73,15 @@ export function entriesToCsv(
 }
 
 /** Parses RFC-4180 CSV text safely without external libraries. */
-export function parseCsvRows(rawText: string): { ok: true; rows: string[][] } | { ok: false; error: string } {
+export function parseCsvRows(
+  rawText: string,
+): { ok: true; rows: string[][] } | { ok: false; error: string } {
+  if (new TextEncoder().encode(rawText).byteLength > MAX_CSV_BYTES) {
+    return {
+      ok: false,
+      error: `That CSV file is too large (max ${MAX_CSV_BYTES / 1_000_000} MB).`,
+    };
+  }
   const text = rawText.startsWith("\uFEFF") ? rawText.slice(1) : rawText;
   const rows: string[][] = [];
   let row: string[] = [];
@@ -118,14 +141,20 @@ export interface CsvImportPreview {
   invalidRows: number;
 }
 
-export type ParsedCsvImport = { ok: true; preview: CsvImportPreview } | { ok: false; error: string };
+export type ParsedCsvImport =
+  { ok: true; preview: CsvImportPreview } | { ok: false; error: string };
 
-function expenseKey(dateVal: string, amountVal: number, categoryLower: string, noteVal: string): string {
-  return `${dateVal}|${Math.round(amountVal * 100)}|${categoryLower}|${noteVal.trim().toLowerCase()}`;
+function expenseKey(
+  dateVal: string,
+  amountVal: number,
+  categoryLower: string,
+  noteVal: string,
+): string {
+  return `${dateVal}|${toCents(amountVal)}|${categoryLower}|${noteVal.trim()}`;
 }
 
 function incomeKey(dateVal: string, amountVal: number, noteVal: string): string {
-  return `${dateVal}|${Math.round(amountVal * 100)}|${noteVal.trim().toLowerCase()}`;
+  return `${dateVal}|${toCents(amountVal)}|${noteVal.trim()}`;
 }
 
 /** Parses and validates a 5-column or 6-column Ledger CSV, auto-creating missing categories and skipping duplicates. */
@@ -181,16 +210,18 @@ export function parseCsvImport(
   let nextColorIndex = existingCategories.length;
 
   for (const cols of parsed.rows.slice(1)) {
-    if (cols.length < 5 || cols.length > 6) {
+    if (cols.length !== header.length) {
       invalidRows += 1;
       continue;
     }
 
     const typeRaw = (cols[0] ?? "").trim().toLowerCase();
     const dateRaw = (cols[1] ?? "").trim();
-    const categoryRaw = unescapeFormulaCell((cols[2] ?? "").trim()).trim().slice(0, MAX_NAME);
+    const categoryRaw = unescapeFormulaCell((cols[2] ?? "").trim())
+      .trim()
+      .slice(0, MAX_NAME);
     const amountRaw = (cols[3] ?? "").trim();
-    const noteClean = unescapeFormulaCell(cols[4] ?? "").trim().slice(0, MAX_NOTE);
+    const noteClean = unescapeFormulaCell(cols[4] ?? "").slice(0, MAX_NOTE);
     const tagRaw = is6Col || cols.length === 6 ? (cols[5] ?? "").trim().toLowerCase() : "";
 
     if (!isISODate(dateRaw)) {
@@ -226,7 +257,8 @@ export function parseCsvImport(
 
       let category = catByLowerName.get(lowerCat) ?? pendingCategories.get(lowerCat);
       if (!category) {
-        const color = CATEGORY_COLORS[nextColorIndex % CATEGORY_COLORS.length] ?? CATEGORY_COLORS[0];
+        const color =
+          CATEGORY_COLORS[nextColorIndex % CATEGORY_COLORS.length] ?? CATEGORY_COLORS[0];
         nextColorIndex += 1;
         category = { id: createId(), name: categoryRaw, color };
         pendingCategories.set(lowerCat, category);

@@ -26,7 +26,8 @@ import { useLedger } from "@/lib/finance/store";
 
 export const Route = createFileRoute("/budgets")({
   validateSearch: monthSearch,
-  head: () => pageHead("Budgets — Ledger", "Set a monthly limit for each category and see how much is left."),
+  head: () =>
+    pageHead("Budgets — Ledger", "Set a monthly limit for each category and see how much is left."),
   component: BudgetsPage,
 });
 
@@ -37,7 +38,10 @@ function BudgetsPage() {
   return (
     <>
       <PageHeader title="Budgets">
-        <MonthSwitcher month={month} onChange={(next) => navigate({ to: ".", search: (prev) => ({ ...prev, m: next }) })} />
+        <MonthSwitcher
+          month={month}
+          onChange={(next) => navigate({ to: ".", search: (prev) => ({ ...prev, m: next }) })}
+        />
       </PageHeader>
       <WhenReady>
         <BudgetsBody month={month} />
@@ -62,7 +66,8 @@ function BudgetsBody({ month }: { month: string }) {
     const current = limits.get(categoryId);
     const text = raw.trim();
     if (text === "" || parseNonNegativeAmount(text, MAX_AMOUNT) === 0) {
-      if (current !== undefined && (await ledger.setBudget(categoryId, null))) toast(`Limit removed for ${name}`);
+      if (current !== undefined && (await ledger.setBudget(categoryId, null)))
+        toast(`Limit removed for ${name}`);
       return;
     }
     const value = parsePositiveAmount(text, MAX_AMOUNT);
@@ -71,7 +76,8 @@ function BudgetsBody({ month }: { month: string }) {
       input.value = current === undefined ? "" : String(current);
       return;
     }
-    if (value !== current && (await ledger.setBudget(categoryId, value))) toast.success(`Limit saved for ${name}`);
+    if (value !== current && (await ledger.setBudget(categoryId, value)))
+      toast.success(`Limit saved for ${name}`);
   }
 
   return (
@@ -79,17 +85,32 @@ function BudgetsBody({ month }: { month: string }) {
       {budgeted.length > 0 ? (
         <Panel
           title={`All budgets · ${monthLabel(month)}`}
-          action={<BudgetStatusBadge level={totalLevel} over={total.over} remaining={total.remaining} money={money} />}
+          action={
+            <BudgetStatusBadge
+              level={totalLevel}
+              over={total.over}
+              remaining={total.remaining}
+              money={money}
+            />
+          }
         >
           <div className="mb-2 grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-3">
             <p
               className={`truncate font-mono text-2xl font-medium tabular-nums ${
-                totalLevel === "limit" ? "text-destructive" : totalLevel === "warning" ? "text-warning" : "text-primary"
+                totalLevel === "limit"
+                  ? "text-destructive"
+                  : totalLevel === "warning"
+                    ? "text-warning"
+                    : "text-primary"
               }`}
+              aria-label={ledger.privacyHidden ? "Amount hidden" : undefined}
             >
               {total.over ? `${money(-total.remaining)} over` : `${money(total.remaining)} left`}
             </p>
-            <p className="font-mono text-xs text-muted-foreground tabular-nums">
+            <p
+              className="font-mono text-xs text-muted-foreground tabular-nums"
+              aria-label={ledger.privacyHidden ? "Amount hidden" : undefined}
+            >
               {money(totalSpent)} / {money(totalLimit)}
             </p>
           </div>
@@ -99,7 +120,9 @@ function BudgetsBody({ month }: { month: string }) {
 
       <Panel title="Monthly limit per category">
         {ledger.categories.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Add a category on the More screen to set a limit for it.</p>
+          <p className="text-sm text-muted-foreground">
+            Add a category on the More screen to set a limit for it.
+          </p>
         ) : (
           <ul className="divide-y divide-dashed divide-border">
             {ledger.categories.map((c) => {
@@ -112,45 +135,92 @@ function BudgetsBody({ month }: { month: string }) {
                   <div className="grid grid-cols-[minmax(0,1fr)_7.5rem] items-center gap-3">
                     <div className="min-w-0">
                       <p className="flex flex-wrap items-center gap-2 text-sm">
-                        <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: c.color }} aria-hidden />
+                        <span
+                          className="size-2.5 shrink-0 rounded-full"
+                          style={{ backgroundColor: c.color }}
+                          aria-hidden
+                        />
                         <span className="truncate font-medium">{c.name}</span>
                         {status ? (
-                          <BudgetStatusBadge level={level} over={status.over} remaining={status.remaining} money={money} />
+                          <BudgetStatusBadge
+                            level={level}
+                            over={status.over}
+                            remaining={status.remaining}
+                            money={money}
+                          />
                         ) : null}
                       </p>
                       <p className="mt-1 text-xs text-muted-foreground">
                         {status === null ? (
-                          <>Spent {money(spent)} · no limit</>
+                          <>
+                            Spent{" "}
+                            <span aria-label={ledger.privacyHidden ? "Amount hidden" : undefined}>
+                              {money(spent)}
+                            </span>{" "}
+                            · no limit
+                          </>
                         ) : status.over ? (
                           <span className="font-medium text-destructive">
-                            Spent {money(spent)} · {status.percentUsed}% used
+                            Spent{" "}
+                            <span aria-label={ledger.privacyHidden ? "Amount hidden" : undefined}>
+                              {money(spent)}
+                            </span>{" "}
+                            · {status.percentUsed}% used
                           </span>
                         ) : level === "limit" ? (
                           <span className="font-medium text-destructive">
-                            Spent {money(spent)} · {money(0)} left · {status.percentUsed}% used
+                            Spent{" "}
+                            <span aria-label={ledger.privacyHidden ? "Amount hidden" : undefined}>
+                              {money(spent)}
+                            </span>{" "}
+                            ·{" "}
+                            <span aria-label={ledger.privacyHidden ? "Amount hidden" : undefined}>
+                              {money(0)}
+                            </span>{" "}
+                            left · {status.percentUsed}% used
                           </span>
                         ) : level === "warning" ? (
                           <span className="font-medium text-warning">
-                            Spent {money(spent)} · {money(status.remaining)} left · {status.percentUsed}% used
+                            Spent{" "}
+                            <span aria-label={ledger.privacyHidden ? "Amount hidden" : undefined}>
+                              {money(spent)}
+                            </span>{" "}
+                            ·{" "}
+                            <span aria-label={ledger.privacyHidden ? "Amount hidden" : undefined}>
+                              {money(status.remaining)}
+                            </span>{" "}
+                            left · {status.percentUsed}% used
                           </span>
                         ) : (
                           <>
-                            Spent {money(spent)} · {money(status.remaining)} left · {status.percentUsed}% used
+                            Spent{" "}
+                            <span aria-label={ledger.privacyHidden ? "Amount hidden" : undefined}>
+                              {money(spent)}
+                            </span>{" "}
+                            ·{" "}
+                            <span aria-label={ledger.privacyHidden ? "Amount hidden" : undefined}>
+                              {money(status.remaining)}
+                            </span>{" "}
+                            left · {status.percentUsed}% used
                           </>
                         )}
                       </p>
                     </div>
                     <Input
                       key={`${c.id}-${limit ?? "none"}`}
-                      type="number"
+                      type={ledger.privacyHidden ? "password" : "number"}
                       inputMode="decimal"
                       min="0"
                       step="0.01"
                       placeholder="No limit"
-                      aria-label={`Monthly limit for ${c.name}`}
+                      aria-label={
+                        ledger.privacyHidden ? "Amount hidden" : `Monthly limit for ${c.name}`
+                      }
                       defaultValue={limit ?? ""}
                       className="text-right font-mono"
-                      onBlur={(e) => void commit(c.id, c.name, e.currentTarget.value, e.currentTarget)}
+                      onBlur={(e) =>
+                        void commit(c.id, c.name, e.currentTarget.value, e.currentTarget)
+                      }
                       onKeyDown={(e) => {
                         if (e.key === "Enter") e.currentTarget.blur();
                       }}

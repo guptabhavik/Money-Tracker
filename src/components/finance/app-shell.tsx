@@ -1,14 +1,26 @@
 import { Link, useRouter } from "@tanstack/react-router";
-import { LayoutDashboard, PiggyBank, Receipt, Settings2, Wallet } from "lucide-react";
+import {
+  CalendarDays,
+  Eye,
+  EyeOff,
+  LayoutDashboard,
+  PiggyBank,
+  Receipt,
+  Settings2,
+  Wallet,
+} from "lucide-react";
 import { useCallback, type ReactNode } from "react";
 import { useGlobalSearchShortcut } from "@/components/finance/shortcuts";
 import { isMonthKey } from "@/lib/finance/calc";
+import { useLedger } from "@/lib/finance/store";
+import { Button } from "@/components/ui/button";
 
 const NAV = [
   { to: "/", label: "Overview", icon: LayoutDashboard },
   { to: "/expenses", label: "Expenses", icon: Receipt },
   { to: "/income", label: "Income", icon: Wallet },
   { to: "/budgets", label: "Budgets", icon: PiggyBank },
+  { to: "/holidays", label: "Holidays", icon: CalendarDays },
   { to: "/more", label: "More", icon: Settings2 },
 ] as const;
 
@@ -23,6 +35,7 @@ function Wordmark() {
 
 export function AppShell({ children }: { children: ReactNode }) {
   const router = useRouter();
+  const { privacyHidden, setPrivacyHidden, status } = useLedger();
   const goToExpenses = useCallback(() => {
     const search = router.state.location.search as Record<string, unknown>;
     const m = typeof search["m"] === "string" && isMonthKey(search["m"]) ? search["m"] : undefined;
@@ -34,8 +47,13 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-dvh md:grid md:grid-cols-[13.5rem_minmax(0,1fr)]">
       <aside className="sticky top-0 hidden h-dvh flex-col border-r border-sidebar-border bg-sidebar px-4 py-6 md:flex">
-        <div className="px-2">
+        <div className="flex items-center justify-between px-2">
           <Wordmark />
+          <PrivacyToggle
+            hidden={privacyHidden}
+            disabled={status === "loading"}
+            onToggle={() => void setPrivacyHidden(!privacyHidden)}
+          />
         </div>
         <nav aria-label="Main" className="mt-8 flex flex-col gap-1">
           {NAV.map(({ to, label, icon: Icon }) => (
@@ -56,15 +74,22 @@ export function AppShell({ children }: { children: ReactNode }) {
       </aside>
 
       <div className="min-w-0">
-        <header className="border-b border-border px-4 py-3 md:hidden">
+        <header className="flex items-center justify-between border-b border-border px-4 py-3 md:hidden">
           <Wordmark />
+          <PrivacyToggle
+            hidden={privacyHidden}
+            disabled={status === "loading"}
+            onToggle={() => void setPrivacyHidden(!privacyHidden)}
+          />
         </header>
-        <main className="mx-auto w-full max-w-3xl px-4 pt-5 pb-28 md:px-8 md:pt-8 md:pb-12">{children}</main>
+        <main className="mx-auto w-full max-w-3xl px-4 pt-5 pb-28 md:px-8 md:pt-8 md:pb-12">
+          {children}
+        </main>
       </div>
 
       <nav
         aria-label="Main"
-        className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-border bg-sidebar pb-[env(safe-area-inset-bottom)] md:hidden"
+        className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-6 border-t border-border bg-sidebar pb-[env(safe-area-inset-bottom)] md:hidden"
       >
         {NAV.map(({ to, label, icon: Icon }) => (
           <Link
@@ -79,5 +104,30 @@ export function AppShell({ children }: { children: ReactNode }) {
         ))}
       </nav>
     </div>
+  );
+}
+
+function PrivacyToggle({
+  hidden,
+  disabled,
+  onToggle,
+}: {
+  hidden: boolean;
+  disabled: boolean;
+  onToggle: () => void;
+}) {
+  const Icon = hidden ? EyeOff : Eye;
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon-sm"
+      aria-label={hidden ? "Show amounts" : "Hide amounts"}
+      aria-pressed={hidden}
+      disabled={disabled}
+      onClick={onToggle}
+    >
+      <Icon aria-hidden />
+    </Button>
   );
 }

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { MAX_AMOUNT, MAX_NOTE, MAX_PRESETS, MAX_PRESET_LABEL } from "./backup";
-import { parsePositiveAmount } from "./calc";
+import { fromCents, parsePositiveAmount, toCents } from "./calc";
 import type { QuickPreset } from "./types";
 
 export { MAX_PRESETS, MAX_PRESET_LABEL };
@@ -32,7 +32,7 @@ export function parsePresets(raw: string | undefined): QuickPreset[] {
   for (const item of result.data) {
     if (seen.has(item.id)) continue;
     seen.add(item.id);
-    const roundedAmount = Math.round(item.amount * 100) / 100;
+    const roundedAmount = fromCents(toCents(item.amount));
     const preset: QuickPreset = {
       id: item.id,
       label: item.label,
@@ -50,7 +50,7 @@ export function serializePresets(presets: readonly QuickPreset[]): string {
     const out: QuickPreset = {
       id: p.id,
       label: p.label.trim().slice(0, MAX_PRESET_LABEL),
-      amount: Math.round(p.amount * 100) / 100,
+      amount: fromCents(toCents(p.amount)),
       categoryId: p.categoryId,
     };
     const trimmedNote = p.note?.trim().slice(0, MAX_NOTE);

@@ -3,10 +3,23 @@ import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { useMoney } from "@/components/finance/parts";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { MAX_NOTE } from "@/lib/finance/backup";
 import { MAX_PRESETS, MAX_PRESET_LABEL, validatePresetInput } from "@/lib/finance/presets";
 import { useLedger } from "@/lib/finance/store";
@@ -41,7 +54,9 @@ export function QuickPresets({ onSelect }: { onSelect: (draft: PresetDraft) => v
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-[11px] font-medium tracking-[0.12em] text-muted-foreground uppercase">Quick add</span>
+        <span className="text-[11px] font-medium tracking-[0.12em] text-muted-foreground uppercase">
+          Quick add
+        </span>
         {ledger.presets.map((preset) => {
           const category = known.get(preset.categoryId);
           const missing = !category;
@@ -50,7 +65,11 @@ export function QuickPresets({ onSelect }: { onSelect: (draft: PresetDraft) => v
               key={preset.id}
               type="button"
               onClick={() => handleTap(preset)}
-              title={missing ? "Category was deleted — choose one when adding" : preset.note || preset.label}
+              title={
+                missing
+                  ? "Category was deleted — choose one when adding"
+                  : preset.note || preset.label
+              }
               className={cn(
                 "group inline-flex max-w-full cursor-pointer items-center gap-2 rounded-full border border-border bg-card px-3 py-1.5 text-xs transition-colors hover:border-primary/60 hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden",
                 missing && "border-warning/60",
@@ -66,7 +85,10 @@ export function QuickPresets({ onSelect }: { onSelect: (draft: PresetDraft) => v
                 />
               )}
               <span className="truncate font-medium text-foreground">{preset.label}</span>
-              <span className="shrink-0 font-mono text-muted-foreground tabular-nums transition-colors group-hover:text-foreground">
+              <span
+                className="shrink-0 font-mono text-muted-foreground tabular-nums transition-colors group-hover:text-foreground"
+                aria-label={ledger.privacyHidden ? "Amount hidden" : undefined}
+              >
                 {money(preset.amount)}
               </span>
             </button>
@@ -74,7 +96,13 @@ export function QuickPresets({ onSelect }: { onSelect: (draft: PresetDraft) => v
         })}
 
         {ledger.presets.length === 0 ? (
-          <Button type="button" variant="outline" size="sm" className="h-7 rounded-full text-xs" onClick={() => setManageOpen(true)}>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-7 rounded-full text-xs"
+            onClick={() => setManageOpen(true)}
+          >
             <Plus className="size-3.5" /> Add preset
           </Button>
         ) : (
@@ -166,8 +194,8 @@ function PresetsDialog({ onClose }: { onClose: () => void }) {
         <DialogHeader>
           <DialogTitle className="font-display text-2xl">Quick-add presets</DialogTitle>
           <DialogDescription>
-            Save up to {MAX_PRESETS} frequent expenses ({ledger.presets.length} / {MAX_PRESETS} used). Tapping a chip
-            pre-fills the expense form.
+            Save up to {MAX_PRESETS} frequent expenses ({ledger.presets.length} / {MAX_PRESETS}{" "}
+            used). Tapping a chip pre-fills the expense form.
           </DialogDescription>
         </DialogHeader>
 
@@ -176,7 +204,10 @@ function PresetsDialog({ onClose }: { onClose: () => void }) {
             {ledger.presets.map((preset) => {
               const category = known.get(preset.categoryId);
               return (
-                <li key={preset.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 py-2.5 text-sm">
+                <li
+                  key={preset.id}
+                  className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 py-2.5 text-sm"
+                >
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
                       {category ? (
@@ -189,7 +220,10 @@ function PresetsDialog({ onClose }: { onClose: () => void }) {
                         <AlertTriangle className="size-3.5 shrink-0 text-warning" aria-hidden />
                       )}
                       <span className="truncate font-medium">{preset.label}</span>
-                      <span className="shrink-0 font-mono text-xs text-muted-foreground tabular-nums">
+                      <span
+                        className="shrink-0 font-mono text-xs text-muted-foreground tabular-nums"
+                        aria-label={ledger.privacyHidden ? "Amount hidden" : undefined}
+                      >
                         {money(preset.amount)}
                       </span>
                     </div>
@@ -249,11 +283,12 @@ function PresetsDialog({ onClose }: { onClose: () => void }) {
               <Label htmlFor="preset-amount">Amount</Label>
               <Input
                 id="preset-amount"
-                type="number"
+                type={ledger.privacyHidden ? "password" : "number"}
                 inputMode="decimal"
                 min="0"
                 step="0.01"
                 placeholder="0"
+                aria-label={ledger.privacyHidden ? "Amount hidden" : undefined}
                 value={amount}
                 disabled={atLimit}
                 onChange={(e) => setAmount(e.target.value)}
@@ -264,7 +299,9 @@ function PresetsDialog({ onClose }: { onClose: () => void }) {
           <div className="space-y-1.5">
             <Label htmlFor="preset-category">Category</Label>
             {ledger.categories.length === 0 ? (
-              <p className="text-xs text-muted-foreground">Add a category on the More screen first.</p>
+              <p className="text-xs text-muted-foreground">
+                Add a category on the More screen first.
+              </p>
             ) : (
               <Select value={categoryId} onValueChange={setCategoryId} disabled={atLimit}>
                 <SelectTrigger id="preset-category">

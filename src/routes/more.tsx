@@ -14,20 +14,54 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { MAX_NAME, parseBackup, serializeBackup } from "@/lib/finance/backup";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  MAX_NAME,
+  MAX_BACKUP_BYTES,
+  parseBackup,
+  serializeBackup,
+  type ParsedBackup,
+} from "@/lib/finance/backup";
 import { isISODate, isoOfDate, monthBounds, monthOfDate, shiftMonth } from "@/lib/finance/calc";
-import { entriesToCsv } from "@/lib/finance/csv";
+import {
+  MAX_CSV_BYTES,
+  entriesToCsv,
+  parseCsvImport,
+  type CsvImportPreview,
+} from "@/lib/finance/csv";
 import { deliverFile } from "@/lib/finance/download";
 import { CURRENCIES } from "@/lib/finance/money";
 import { pageHead } from "@/lib/finance/search";
 import { useLedger } from "@/lib/finance/store";
-import { CATEGORY_COLORS, type Category, type LedgerData } from "@/lib/finance/types";
+import {
+  CATEGORY_COLORS,
+  type Category,
+  type LedgerData,
+  type QuickPreset,
+} from "@/lib/finance/types";
 
 export const Route = createFileRoute("/more")({
-  head: () => pageHead("More — Ledger", "Choose your currency, manage categories, export a spreadsheet and back up your entries."),
+  head: () =>
+    pageHead(
+      "More — Ledger",
+      "Choose your currency, manage categories, export a spreadsheet and back up your entries.",
+    ),
   component: MorePage,
 });
 
@@ -40,19 +74,23 @@ function MorePage() {
           <CurrencyPanel />
           <CategoriesPanel />
           <ExportPanel />
-          <BackupPanel />
+          <CsvImportPanel />
+          <div id="backup" className="scroll-mt-4">
+            <BackupPanel />
+          </div>
           <Panel>
             <div className="flex gap-3">
               <ShieldCheck className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden />
               <div className="space-y-1.5 text-sm text-muted-foreground">
                 <p className="font-medium text-foreground">Private by design</p>
                 <p>
-                  There is no sign-in. Everything you enter is saved only in this browser on this device and is never
-                  sent anywhere. The tracker never connects to a bank and never moves money.
+                  There is no sign-in. Everything you enter is saved only in this browser on this
+                  device and is never sent anywhere. The tracker never connects to a bank and never
+                  moves money.
                 </p>
                 <p>
-                  Your entries will not appear on other devices, and clearing this browser's saved site data removes
-                  them. Save a backup file now and then to stay safe.
+                  Your entries will not appear on other devices, and clearing this browser's saved
+                  site data removes them. Save a backup file now and then to stay safe.
                 </p>
               </div>
             </div>
@@ -100,14 +138,17 @@ function CategoriesPanel() {
   const [removing, setRemoving] = useState<Category | null>(null);
 
   const taken = (value: string, exceptId?: string) =>
-    ledger.categories.some((c) => c.id !== exceptId && c.name.toLowerCase() === value.toLowerCase());
+    ledger.categories.some(
+      (c) => c.id !== exceptId && c.name.toLowerCase() === value.toLowerCase(),
+    );
 
   async function add(event: FormEvent) {
     event.preventDefault();
     const value = name.trim().slice(0, MAX_NAME);
     if (!value) return;
     if (taken(value)) return void toast.error(`You already have a category called ${value}.`);
-    const color = CATEGORY_COLORS[ledger.categories.length % CATEGORY_COLORS.length] ?? CATEGORY_COLORS[0];
+    const color =
+      CATEGORY_COLORS[ledger.categories.length % CATEGORY_COLORS.length] ?? CATEGORY_COLORS[0];
     if (await ledger.saveCategory({ id: crypto.randomUUID(), name: value, color })) {
       setName("");
       toast.success(`${value} added`);
@@ -118,7 +159,9 @@ function CategoriesPanel() {
     const value = raw.trim().slice(0, MAX_NAME);
     if (value === category.name) return;
     if (!value || taken(value, category.id)) {
-      toast.error(value ? `You already have a category called ${value}.` : "A category needs a name.");
+      toast.error(
+        value ? `You already have a category called ${value}.` : "A category needs a name.",
+      );
       input.value = category.name;
       return;
     }
@@ -130,7 +173,11 @@ function CategoriesPanel() {
       <ul className="space-y-2">
         {ledger.categories.map((c) => (
           <li key={c.id} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2.5">
-            <span className="size-2.5 rounded-full" style={{ backgroundColor: c.color }} aria-hidden />
+            <span
+              className="size-2.5 rounded-full"
+              style={{ backgroundColor: c.color }}
+              aria-hidden
+            />
             <Input
               key={c.name}
               defaultValue={c.name}
@@ -141,7 +188,12 @@ function CategoriesPanel() {
                 if (e.key === "Enter") e.currentTarget.blur();
               }}
             />
-            <Button variant="ghost" size="icon" aria-label={`Delete ${c.name}`} onClick={() => setRemoving(c)}>
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label={`Delete ${c.name}`}
+              onClick={() => setRemoving(c)}
+            >
               <Trash2 />
             </Button>
           </li>
@@ -165,14 +217,16 @@ function CategoriesPanel() {
           <AlertDialogHeader>
             <AlertDialogTitle>Delete {removing?.name}?</AlertDialogTitle>
             <AlertDialogDescription>
-              Its monthly limit is removed. Expenses already recorded under it stay and show as Uncategorised.
+              Its monthly limit is removed. Expenses already recorded under it stay and show as
+              Uncategorised.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Keep it</AlertDialogCancel>
             <AlertDialogAction
               onClick={async () => {
-                if (removing && (await ledger.deleteCategory(removing.id))) toast(`${removing.name} deleted`);
+                if (removing && (await ledger.deleteCategory(removing.id)))
+                  toast(`${removing.name} deleted`);
                 setRemoving(null);
               }}
             >
@@ -192,9 +246,14 @@ function ExportPanel() {
   const [to, setTo] = useState(monthBounds(thisMonth).to);
 
   const presets = [
+    { label: "All dates", from: "0001-01-01", to: "9999-12-31" },
     { label: "This month", ...monthBounds(thisMonth) },
     { label: "Last month", ...monthBounds(shiftMonth(thisMonth, -1)) },
-    { label: "This year", from: `${thisMonth.slice(0, 4)}-01-01`, to: `${thisMonth.slice(0, 4)}-12-31` },
+    {
+      label: "This year",
+      from: `${thisMonth.slice(0, 4)}-01-01`,
+      to: `${thisMonth.slice(0, 4)}-12-31`,
+    },
   ];
 
   function download() {
@@ -207,7 +266,10 @@ function ExportPanel() {
       toast("There are no entries between those dates.");
       return;
     }
-    void deliverFile(new Blob([csv], { type: "text/csv;charset=utf-8" }), `bachat-${from}-to-${to}.csv`);
+    void deliverFile(
+      new Blob([csv], { type: "text/csv;charset=utf-8" }),
+      `bachat-${from}-to-${to}.csv`,
+    );
   }
 
   return (
@@ -230,7 +292,12 @@ function ExportPanel() {
       <div className="mt-4 grid gap-3 sm:grid-cols-2">
         <div className="space-y-1.5">
           <Label htmlFor="export-from">From</Label>
-          <Input id="export-from" type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
+          <Input
+            id="export-from"
+            type="date"
+            value={from}
+            onChange={(e) => setFrom(e.target.value)}
+          />
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="export-to">To</Label>
@@ -241,39 +308,169 @@ function ExportPanel() {
         <Download /> Download spreadsheet
       </Button>
       <p className="mt-2 text-xs text-muted-foreground">
-        A file of your expenses and salary for those dates that opens in Excel, Google Sheets or Numbers.
+        A file of your expenses and salary for those dates that opens in Excel, Google Sheets or
+        Numbers.
       </p>
     </Panel>
   );
 }
 
+function CsvImportPanel() {
+  const ledger = useLedger();
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [preview, setPreview] = useState<CsvImportPreview | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function choose(file: File | undefined) {
+    if (fileInput.current) fileInput.current.value = "";
+    if (!file) return;
+    if (file.size > MAX_CSV_BYTES) {
+      toast.error("That CSV file is too large (max 10 MB).");
+      return;
+    }
+    let text: string;
+    try {
+      text = await file.text();
+    } catch {
+      toast.error("That CSV file could not be read.");
+      return;
+    }
+    const parsed = parseCsvImport(text, ledger.categories, ledger.expenses, ledger.income);
+    if (!parsed.ok) {
+      toast.error(parsed.error);
+      return;
+    }
+    setPreview(parsed.preview);
+  }
+
+  async function importEntries() {
+    if (!preview) return;
+    setBusy(true);
+    const ok = await ledger.importCsv(preview);
+    setBusy(false);
+    if (ok) {
+      toast.success("Spreadsheet imported");
+      setPreview(null);
+    }
+  }
+
+  return (
+    <Panel title="Import spreadsheet">
+      <p className="text-sm text-muted-foreground">
+        Import a Ledger CSV file. New categories are created automatically; matching entries are
+        skipped.
+      </p>
+      <div className="mt-4">
+        <Button variant="outline" onClick={() => fileInput.current?.click()}>
+          <Upload /> Import CSV
+        </Button>
+        <input
+          ref={fileInput}
+          type="file"
+          accept="text/csv,.csv"
+          className="sr-only"
+          tabIndex={-1}
+          aria-label="CSV file"
+          onChange={(e) => void choose(e.target.files?.[0])}
+        />
+      </div>
+      <Dialog open={preview !== null} onOpenChange={(open) => !open && !busy && setPreview(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Preview spreadsheet import</DialogTitle>
+            <DialogDescription>
+              Review what will be added before changing this device&apos;s data.
+            </DialogDescription>
+          </DialogHeader>
+          <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-2 text-sm">
+            <dt>New expenses</dt>
+            <dd className="font-mono tabular-nums">{preview?.newExpenses.length ?? 0}</dd>
+            <dt>New income</dt>
+            <dd className="font-mono tabular-nums">{preview?.newIncome.length ?? 0}</dd>
+            <dt>Duplicates skipped</dt>
+            <dd className="font-mono tabular-nums">{preview?.duplicatesSkipped ?? 0}</dd>
+            <dt>Invalid rows skipped</dt>
+            <dd className="font-mono tabular-nums">{preview?.invalidRows ?? 0}</dd>
+          </dl>
+          {preview?.newCategories.length ? (
+            <p className="text-sm text-muted-foreground">
+              {preview.newCategories.length} missing{" "}
+              {preview.newCategories.length === 1 ? "category" : "categories"} will be added.
+            </p>
+          ) : null}
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setPreview(null)}
+              disabled={busy}
+            >
+              Cancel
+            </Button>
+            <Button type="button" onClick={() => void importEntries()} disabled={busy}>
+              Import entries
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </Panel>
+  );
+}
+
+type ValidBackup = Extract<ParsedBackup, { ok: true }>;
+interface BackupImport {
+  data: LedgerData;
+  presets?: QuickPreset[];
+}
+
 function BackupPanel() {
   const ledger = useLedger();
   const fileInput = useRef<HTMLInputElement>(null);
-  const [pending, setPending] = useState<LedgerData | null>(null);
+  const [pending, setPending] = useState<BackupImport | null>(null);
 
   function backup() {
-    const { currency, categories, expenses, income, budgets } = ledger;
-    const text = serializeBackup({ currency, categories, expenses, income, budgets }, new Date().toISOString());
-    void deliverFile(new Blob([text], { type: "application/json" }), `bachat-backup-${isoOfDate(new Date())}.json`);
+    const { currency, categories, expenses, income, budgets, holidays } = ledger;
+    const text = serializeBackup(
+      { currency, categories, expenses, income, budgets, holidays: holidays ?? [] },
+      new Date().toISOString(),
+      ledger.presets,
+    );
+    void deliverFile(
+      new Blob([text], { type: "application/json" }),
+      `bachat-backup-${isoOfDate(new Date())}.json`,
+    );
   }
 
   async function choose(file: File | undefined) {
     if (fileInput.current) fileInput.current.value = "";
     if (!file) return;
-    const parsed = file.size > 25_000_000 ? ({ ok: false } as const) : parseBackup(await file.text());
+    if (file.size > MAX_BACKUP_BYTES) {
+      toast.error("That backup file is too large, so nothing was changed.");
+      return;
+    }
+    let text: string;
+    try {
+      text = await file.text();
+    } catch {
+      toast.error("That backup file could not be read, so nothing was changed.");
+      return;
+    }
+    const parsed: ParsedBackup = parseBackup(text);
     if (!parsed.ok) {
       toast.error("That file is not a Bachat backup, so nothing was changed.");
       return;
     }
-    setPending(parsed.data);
+    const valid: ValidBackup = parsed;
+    const next: BackupImport = { data: valid.data };
+    if (valid.presets) next.presets = valid.presets;
+    setPending(next);
   }
 
   return (
     <Panel title="Backup and restore">
       <p className="text-sm text-muted-foreground">
-        A backup file holds everything: expenses, salary, categories, limits and your currency. Keep it somewhere safe,
-        or use it to move your entries to another device.
+        A backup file holds everything: expenses, salary, categories, limits and your currency. Keep
+        it somewhere safe, or use it to move your entries to another device.
       </p>
       <div className="mt-4 flex flex-wrap gap-2">
         <Button variant="outline" onClick={backup}>
@@ -296,22 +493,36 @@ function BackupPanel() {
       <AlertDialog open={pending !== null} onOpenChange={(open) => !open && setPending(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Replace everything on this device?</AlertDialogTitle>
+            <AlertDialogTitle>Restore backup?</AlertDialogTitle>
             <AlertDialogDescription>
-              The backup holds {pending?.expenses.length ?? 0} expenses and {pending?.income.length ?? 0} salary
-              entries. Restoring it removes what is here now and puts the backup in its place.
+              The backup contains {pending?.data.expenses.length ?? 0} expenses and{" "}
+              {pending?.data.income.length ?? 0} income entries. Merge adds new entries and skips
+              duplicates. Replace everything is also available.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction
               onClick={async () => {
-                if (pending && (await ledger.restore(pending))) toast.success("Backup restored");
+                if (pending && (await ledger.restore(pending.data, pending.presets, "merge"))) {
+                  toast.success("Backup merged");
+                }
                 setPending(null);
               }}
             >
-              Restore backup
+              Merge &amp; skip duplicates
             </AlertDialogAction>
+            <Button
+              variant="outline"
+              onClick={async () => {
+                if (pending && (await ledger.restore(pending.data, pending.presets, "replace"))) {
+                  toast.success("Backup restored");
+                }
+                setPending(null);
+              }}
+            >
+              Replace everything
+            </Button>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

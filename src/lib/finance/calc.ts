@@ -1,4 +1,5 @@
 // Pure calculations for the tracker. Amounts are summed in hundredths to avoid float drift.
+import type { Holiday, HolidayType } from "./types";
 
 interface Dated {
   date: string;
@@ -8,6 +9,55 @@ interface Dated {
 const pad = (n: number) => String(n).padStart(2, "0");
 const DEFAULT_MAX_AMOUNT = 1_000_000_000_000;
 const UNSIGNED_DECIMAL = /^(?:\d+(?:\.\d*)?|\.\d+)$/;
+export const MONTHLY_HOLIDAY_QUOTA = 2;
+
+export interface HolidayQuota {
+  used: number;
+  remaining: number;
+  overLimit: boolean;
+}
+
+export interface HolidayMonthSummary {
+  office: number;
+  wfh: HolidayQuota;
+  personal: HolidayQuota;
+}
+
+export function holidayMonthSummary(
+  holidays: readonly Holiday[],
+  month: string,
+): HolidayMonthSummary {
+  const counts: Record<HolidayType, number> = { office: 0, wfh: 0, personal: 0 };
+  for (const holiday of holidays) {
+    if (holiday.date.slice(0, 7) === month) counts[holiday.type] += 1;
+  }
+  const quota = (used: number): HolidayQuota => ({
+    used,
+    remaining: Math.max(0, MONTHLY_HOLIDAY_QUOTA - used),
+    overLimit: used > MONTHLY_HOLIDAY_QUOTA,
+  });
+  return {
+    office: counts.office,
+    wfh: quota(counts.wfh),
+    personal: quota(counts.personal),
+  };
+}
+
+export function isHolidayDateAvailable(
+  holidays: readonly Holiday[],
+  date: string,
+  exceptId?: string,
+): boolean {
+  return !holidays.some((holiday) => holiday.date === date && holiday.id !== exceptId);
+}
+
+export function toCents(amount: number): number {
+  return Math.round(amount * 100);
+}
+
+export function fromCents(cents: number): number {
+  return cents / 100;
+}
 
 /** Parses a positive finite decimal amount rounded safely to hundredths, rejecting signs and exponents. */
 export function parsePositiveAmount(raw: string, max: number = DEFAULT_MAX_AMOUNT): number | null {
